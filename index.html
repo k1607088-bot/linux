@@ -1,0 +1,592 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Linux Practice Terminal</title>
+<meta name="claude:search" content="A simulated Linux terminal for beginners. Type commands such as ls, cd, mkdir and cat against a pretend file system and tick off practice tasks. Also a Linux command line trainer.">
+<style>
+:root{--bg:#f4f5f2;--fg:#1d2320;--card:#fff;--line:#d8ddd6;--ok:#1c7c4a}
+@media (prefers-color-scheme:dark){:root{--bg:#101312;--fg:#e4e9e5;--card:#191e1c;--line:#2d3531;--ok:#5fd393}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.5 system-ui,sans-serif}
+main{max-width:1000px;margin:auto;padding:16px;display:grid;gap:14px;grid-template-columns:minmax(0,1fr) 290px}
+header{grid-column:1/-1}h1{font-size:22px;margin:0}header p{margin:2px 0}
+@media(max-width:760px){main{grid-template-columns:minmax(0,1fr)}}
+#term,aside{border:1px solid var(--line);border-radius:10px}
+#term{background:#0c100e;color:#d7e4dc;height:70vh;min-height:360px;overflow:auto;padding:12px;font:14px/1.45 ui-monospace,Menlo,Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere;cursor:text}
+#row{display:flex;gap:8px}#ps,.ps{color:#6ee7a0}
+#cmd{flex:1;min-width:0;background:none;border:0;outline:0;color:inherit;font:inherit;padding:0}
+#editor{display:none}#vbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap}#vcmd{width:8em;background:#151c18;color:inherit;border:1px solid #3a4a41;font:inherit;display:none}textarea{width:100%;height:220px;background:#151c18;color:inherit;border:1px solid #3a4a41;font:inherit;padding:8px}
+button{font:inherit;padding:4px 12px;border-radius:6px;border:1px solid var(--line);background:var(--card);color:var(--fg);cursor:pointer}
+aside{background:var(--card);padding:12px;align-self:start}aside h2{font-size:16px;margin:0 0 6px}
+ol{padding-left:20px;margin:0 0 10px}li{margin-bottom:6px}li.done{color:var(--ok)}li.done::after{content:" ✓"}
+code{font-family:ui-monospace,Menlo,monospace}
+#ref{grid-column:1/-1}#ref h2{font-size:18px;margin:0}#ref h3{font-size:14px;margin:12px 0 6px}.grid{display:grid;gap:6px;grid-template-columns:repeat(auto-fill,minmax(230px,1fr))}.grid button{text-align:left}
+</style>
+</head>
+<body>
+<main>
+<header><h1>Linux Practice Terminal</h1><p>A pretend Linux machine in your browser. Nothing here touches your real computer. Type <code>help</code> to begin.</p></header>
+<div id="term"><div id="out"></div>
+<div id="editor"><div id="ename"></div><textarea id="text" spellcheck="false"></textarea><div id="nbar"><button id="save">Save and close</button> <button id="cancel">Close without saving</button></div><div id="vbar"><button id="esc">Esc</button><button id="colon">:</button><input id="vcmd" aria-label="vim command" autocomplete="off" autocapitalize="off" spellcheck="false"><span id="vmsg"></span></div></div>
+<div id="row"><span id="ps"></span><input id="cmd" aria-label="command" autocomplete="off" autocapitalize="off" spellcheck="false"></div></div>
+<aside><h2>Tasks</h2><ol id="tasks"></ol><button id="reset">Start over</button></aside>
+<section id="ref"><h2>Commands that work here</h2><p>Tap a command to put it in the terminal. Join commands with <code>|</code> <code>&gt;</code> <code>&gt;&gt;</code> <code>;</code> <code>&amp;&amp;</code> <code>||</code></p><div id="cmds"></div></section>
+</main>
+<script>
+const HOME='/home/student',KEY='linux-practice-v1';
+const fresh=()=>({user:'student',stack:[],meta:{'/tmp':{o:'root',g:'root',m:0o777},'/root':{o:'root',g:'root',m:0o700}},users:{root:['root'],student:['student','sudo']},groups:['root','student','sudo'],fs:{'/etc':null,'/tmp':null,'/root':null,'/etc/hostname':'linux\n','/':null,'/home':null,[HOME]:null,[HOME+'/Documents']:null,[HOME+'/Downloads']:null,[HOME+'/welcome.txt']:'Welcome to Linux!\nType help to see the commands.\n',[HOME+'/Documents/fruits.txt']:'apple\nbanana\nmango\norange\npineapple\n'},cwd:HOME,hist:[],done:[]});
+function upgrade(s){
+  const f=fresh();
+  s.user??='student';s.stack??=[];s.meta??={};s.users??=f.users;s.groups??=f.groups;
+  for(const p of ['/etc','/tmp','/root','/etc/hostname'])if(!(p in s.fs))s.fs[p]=f.fs[p];
+  s.meta['/tmp']??={o:'root',g:'root',m:0o777};s.meta['/root']??={o:'root',g:'root',m:0o700};
+  for(const d of ['/bin','/boot','/dev','/usr','/usr/bin','/usr/share','/var','/var/log'])if(!(d in s.fs))s.fs[d]=null;
+  s.fs['/etc/os-release']??='NAME="Ubuntu"\nVERSION="24.04 LTS (simulated)"\n';
+  s.fs['/var/log/syslog']??='boot: system started\nnetwork: connected\nerror: example error for grep practice\n';
+  return s;
+}
+let S;
+try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&s.fs)S=upgrade(s)}catch(e){}
+S??=upgrade(fresh());
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+const $=i=>document.getElementById(i);
+const has=p=>Object.prototype.hasOwnProperty.call(S.fs,p);
+const isDir=p=>has(p)&&S.fs[p]===null;
+const own=(o,k)=>Object.prototype.hasOwnProperty.call(o,k);
+const homeOf=u=>u==='root'?'/root':'/home/'+u;
+function meta(p){
+  if(own(S.meta,p))return S.meta[p];
+  const h=p.match(/^\/home\/([^/]+)/),u=h&&own(S.users,h[1])?h[1]:'root';
+  return {o:u,g:u,m:isDir(p)?(h&&p===h[0]?0o750:0o755):0o644};
+}
+const setMeta=(p,c)=>{S.meta[p]={...meta(p),...c}};
+function can(p,bit){
+  if(S.user==='root')return true;
+  const m=meta(p),shift=m.o===S.user?6:S.users[S.user].includes(m.g)?3:0;
+  return !!((m.m>>shift)&bit);
+}
+function reach(p){for(let d=parent(p);p!=='/';d=parent(d)){if(has(d)&&!can(d,1))return false;if(d==='/')break}return true}
+const canChange=p=>reach(p)&&can(parent(p),2)&&can(parent(p),1)&&!(parent(p)==='/tmp'&&S.user!=='root'&&meta(p).o!==S.user);
+const born=p=>{S.meta[p]={o:S.user,g:S.user,m:isDir(p)?0o755:0o644}};
+const drop=k=>{delete S.fs[k];delete S.meta[k]};
+const rwx=p=>(isDir(p)?'d':'-')+[6,3,0].map(s=>{const b=meta(p).m>>s&7;return (b&4?'r':'-')+(b&2?'w':'-')+(b&1?'x':'-')}).join('');
+function path(a){
+  if(a==='~'||a.startsWith('~/'))a=homeOf(S.user)+a.slice(1);
+  const out=[];
+  for(const s of (a.startsWith('/')?a:S.cwd+'/'+a).split('/')){if(s==='..')out.pop();else if(s&&s!=='.')out.push(s)}
+  return '/'+out.join('/');
+}
+const parent=p=>p.slice(0,p.lastIndexOf('/'))||'/';
+const base=p=>p.slice(p.lastIndexOf('/')+1);
+const kids=d=>Object.keys(S.fs).filter(p=>p!=='/'&&parent(p)===d).sort();
+const tree=p=>Object.keys(S.fs).filter(k=>k===p||k.startsWith(p+'/'));
+const short=p=>{const h=homeOf(S.user);return p===h?'~':p.startsWith(h+'/')?'~'+p.slice(h.length):p};
+const prompt=()=>S.user+'@linux:'+short(S.cwd)+(S.user==='root'?'#':'$');
+let err=[];
+const fail=m=>{err.push(m)};
+function write(a,data,append){
+  const p=path(a);
+  if(isDir(p))return fail(a+': Is a directory');
+  if(!isDir(parent(p)))return fail(a+': No such file or directory');
+  if(!reach(p)||(has(p)?!can(p,2):!canChange(p)))return fail(a+': Permission denied');
+  if(!has(p)){S.fs[p]='';born(p)}
+  S.fs[p]=(append&&has(p)?S.fs[p]:'')+data;
+}
+function read(cmd,a){
+  const p=path(a);
+  if(!has(p))return fail(cmd+': '+a+': No such file or directory'),null;
+  if(isDir(p))return fail(cmd+': '+a+': Is a directory'),null;
+  if(!reach(p)||!can(p,4))return fail(cmd+': '+a+': Permission denied'),null;
+  return S.fs[p];
+}
+const lines=t=>t===''?[]:t.replace(/\n$/,'').split('\n');
+const join=l=>l.length?l.join('\n')+'\n':'';
+const input=(cmd,files,stdin)=>files.length?files.map(f=>read(cmd,f)||'').join(''):stdin;
+const HELP={less:'view a file',more:'view a file',tac:'show lines last to first',rev:'reverse each line',nl:'number the lines',cut:'pick columns (cut -d , -f 1)',tr:'swap characters (tr a-z A-Z)',sed:'replace text (sed s/old/new/g)',tee:'save output and show it',diff:'compare two files',seq:'print numbers (seq 5)',cal:'calendar',stat:'details of a file',file:'what kind of file',du:'size of files',df:'disk space',free:'memory use',uptime:'time since start',env:'show variables',which:'where a command lives',basename:'name part of a path',dirname:'folder part of a path',ping:'test a connection (pretend)',ip:'network address (pretend)',bash:'run a script file',vim:'edit a file (i = type, Esc, :wq = save and quit)',chmod:'change permissions (755 or u+x)',chown:'change owner (needs sudo)',sudo:'run one command as root',useradd:'add a user (-m makes a home folder)',userdel:'delete a user (-r removes home)',usermod:'add a user to a group (-aG)',groupadd:'add a group',passwd:'set a password (pretend)',su:'switch user',exit:'go back to the previous user',id:'user and group numbers',groups:'groups you belong to',find:'search for files (-name "*.txt")',tree:'show folders as a tree',sort:'sort lines (-r reverse, -n numbers)',uniq:'remove repeated neighbouring lines',sh:'run a script file',ps:'list processes',kill:'stop a process',apt:'install software (pretend)',uname:'system name (-a all)',hostname:'machine name',pwd:'show the current folder',ls:'list files (-a hidden, -l details)',cd:'change folder (cd .. goes up)',mkdir:'make a folder',touch:'make an empty file',cat:'show a file',echo:'print text (> saves, >> adds)',nano:'edit a file',cp:'copy (-r for folders)',mv:'move or rename',rm:'delete (-r for folders)',rmdir:'delete an empty folder',grep:'find lines containing text',head:'first lines of a file',tail:'last lines of a file',wc:'count lines, words, bytes',history:'past commands',whoami:'your username',date:'date and time',man:'help for one command',clear:'clear the screen',help:'this list'};
+const C={
+  help:()=>Object.entries(HELP).map(([k,v])=>k.padEnd(9)+v).join('\n')+'\nUse | to pass output on, e.g. cat file | grep a\n',
+  man:a=>a[0]in HELP&&Object.hasOwn(HELP,a[0])?a[0]+' - '+HELP[a[0]]+'\n':fail('No manual entry for '+(a[0]||'(nothing)')),
+  pwd:()=>S.cwd+'\n',
+  whoami:()=>S.user+'\n',
+  date:()=>new Date().toString()+'\n',
+  history:()=>join(S.hist.map((h,i)=>String(i+1).padStart(4)+'  '+h)),
+  clear:()=>{$('out').textContent=''},
+  ls(a,_,f){
+    let out='';
+    for(const t of a.length?a:['.']){
+      const p=path(t);
+      if(!has(p)){fail("ls: cannot access '"+t+"': No such file or directory");continue}
+      if(!reach(p)||(isDir(p)&&!can(p,4))){fail("ls: cannot open directory '"+t+"': Permission denied");continue}
+      let l=isDir(p)&&!f.includes('d')?kids(p):[p];
+      if(!f.includes('a'))l=l.filter(x=>x===p||!base(x).startsWith('.'));
+      const names=l.map(x=>(f.includes('l')?rwx(x)+' '+meta(x).o.padEnd(8)+meta(x).g.padEnd(8)+String(isDir(x)?4096:new Blob([S.fs[x]]).size).padStart(6)+' ':'')+base(x)+(isDir(x)?'/':''));
+      if(a.length>1&&isDir(p))out+=t+':\n';
+      out+=names.length?names.join(f.includes('l')?'\n':'  ')+'\n':'';
+    }
+    return out;
+  },
+  cd(a){
+    const p=path(a[0]||'~');
+    if(has(p)&&isDir(p)&&(!reach(p)||!can(p,1)))return fail('cd: '+a[0]+': Permission denied');
+    if(!has(p))return fail('cd: '+a[0]+': No such file or directory');
+    if(!isDir(p))return fail('cd: '+a[0]+': Not a directory');
+    S.cwd=p;
+  },
+  mkdir(a,_,f){
+    for(const t of a){
+      const p=path(t);
+      if(f.includes('p')){let c='';for(const s of p.slice(1).split('/')){c+='/'+s;if(!has(c)){if(!canChange(c)){fail('mkdir: '+t+': Permission denied');break}S.fs[c]=null;born(c)}else if(!isDir(c)){fail('mkdir: '+t+': Not a directory');break}}}
+      else if(has(p))fail("mkdir: cannot create directory '"+t+"': File exists");
+      else if(!isDir(parent(p)))fail("mkdir: cannot create directory '"+t+"': No such file or directory");
+      else if(!canChange(p))fail("mkdir: cannot create directory '"+t+"': Permission denied");
+      else{S.fs[p]=null;born(p)}
+    }
+  },
+  touch(a){for(const t of a)if(!has(path(t)))write(t,'')},
+  cat:(a,stdin)=>input('cat',a,stdin),
+  echo:(a,_,f,raw)=>raw.join(' ')+'\n',
+  rm(a,_,f){
+    for(const t of a){
+      const p=path(t);
+      if(!has(p)){if(!f.includes('f'))fail("rm: cannot remove '"+t+"': No such file or directory")}
+      else if(isDir(p)&&!/[rR]/.test(f))fail("rm: cannot remove '"+t+"': Is a directory");
+      else if(p==='/'||S.cwd===p||S.cwd.startsWith(p+'/'))fail("rm: cannot remove '"+t+"': you are inside it");
+      else if(!canChange(p)||tree(p).some(k=>isDir(k)&&kids(k).length&&!can(k,2)))fail("rm: cannot remove '"+t+"': Permission denied");
+      else tree(p).forEach(drop);
+    }
+  },
+  rmdir(a){
+    for(const t of a){
+      const p=path(t);
+      if(!isDir(p))fail("rmdir: failed to remove '"+t+"': Not a directory");
+      else if(kids(p).length)fail("rmdir: failed to remove '"+t+"': Directory not empty");
+      else if(p===S.cwd)fail("rmdir: failed to remove '"+t+"': you are inside it");
+      else if(!canChange(p))fail("rmdir: failed to remove '"+t+"': Permission denied");
+      else drop(p);
+    }
+  },
+  cp:(a,_,f)=>copy('cp',a,f,false),
+  mv:(a,_,f)=>copy('mv',a,f,true),
+  grep(a,stdin,f){
+    if(!a.length)return fail('usage: grep TEXT FILE');
+    const i=f.includes('i'),n=s=>i?s.toLowerCase():s;
+    return join(lines(input('grep',a.slice(1),stdin)).filter(l=>n(l).includes(n(a[0]))));
+  },
+  head:(a,stdin)=>join(lines(input('head',a,stdin)).slice(0,10)),
+  tail:(a,stdin)=>join(lines(input('tail',a,stdin)).slice(-10)),
+  wc(a,stdin,f){
+    const t=input('wc',a,stdin),v={l:(t.match(/\n/g)||[]).length,w:(t.match(/\S+/g)||[]).length,c:new Blob([t]).size};
+    const k=['l','w','c'].filter(x=>f.includes(x));
+    return (k.length?k:['l','w','c']).map(x=>v[x]).join(' ')+(a[0]?' '+a[0]:'')+'\n';
+  },
+  nano(a){
+    if(!a[0])return fail('usage: nano FILE');
+    const p=path(a[0]);
+    if(isDir(p))return fail('nano: '+a[0]+': Is a directory');
+    if(!isDir(parent(p)))return fail('nano: '+a[0]+': No such file or directory');
+    open(p,'nano');
+  }
+};
+function open(p,kind){
+  if(has(p)&&!sudoEdit&&(!reach(p)||!can(p,4)))return fail(kind+': '+base(p)+': Permission denied');
+  editing=p;editUser=S.user;vim=kind==='vim'?{mode:'normal',pend:'',yank:'',undo:[],dirty:false}:null;
+  $('text').value=(S.fs[p]||'').replace(/\n$/,'');
+  $('ename').textContent=(vim?'vim ':'nano ')+short(p);
+  $('nbar').style.display=vim?'none':'block';$('vbar').style.display=vim?'flex':'none';
+  $('vcmd').style.display='none';say(vim?'NORMAL: press i to type':'');
+  $('editor').style.display='block';$('row').style.display='none';
+  setTimeout(()=>{$('text').focus();$('text').setSelectionRange(0,0)});
+}
+const say=m=>{$('vmsg').textContent=m};
+const isRoot=c=>S.user==='root'||(fail(c+': Permission denied (try sudo)'),false);
+const named=(c,n)=>own(S.users,n)||(fail(c+": user '"+n+"' does not exist"),false);
+const uid=u=>u==='root'?0:999+Object.keys(S.users).indexOf(u);
+const gid=g=>S.groups.indexOf(g)?999+S.groups.indexOf(g):0;
+function newMode(spec,old,dir){
+  if(/^[0-7]{3}$/.test(spec))return parseInt(spec,8);
+  let m=old;
+  for(const part of spec.split(',')){
+    const x=part.match(/^([ugoa]*)([+=-])([rwx]*)$/);if(!x)return null;
+    const who=!x[1]||x[1].includes('a')?'ugo':x[1];
+    const bits=[...x[3]].reduce((n,c)=>n|{r:4,w:2,x:1}[c],0);
+    for(const w of who){const s={u:6,g:3,o:0}[w];
+      if(x[2]==='+')m|=bits<<s;else if(x[2]==='-')m&=~(bits<<s);else m=m&~(7<<s)|bits<<s}
+  }
+  return m;
+}
+function change(cmd,a,f,fn){
+  for(const t of a){
+    const p=path(t);
+    if(!has(p)){fail(cmd+": cannot access '"+t+"': No such file or directory");continue}
+    if(!reach(p)){fail(cmd+': '+t+': Permission denied');continue}
+    (f.includes('R')?tree(p):[p]).forEach(fn);
+  }
+}
+let depth=0;
+function script(file){
+  const t=read('sh',file);if(t===null)return '';
+  if(depth>4)return fail('sh: too many nested scripts'),'';
+  depth++;let out='';const before=err;
+  for(const l of lines(t)){const c=l.trim();if(c&&c[0]!=='#')out+=exec(c)}
+  depth--;err=before;return out;
+}
+const size=p=>isDir(p)?4096:new Blob([S.fs[p]]).size;
+const real=(c,a)=>{if(a===undefined)return fail(c+': missing file name'),null;const p=path(a);if(!has(p)||!reach(p))return fail(c+": cannot access '"+a+"': "+(has(p)?'Permission denied':'No such file or directory')),null;return p};
+const each=(cmd,a,stdin,fn)=>join(fn(lines(input(cmd,a,stdin))));
+Object.assign(C,{
+  less:(a,stdin)=>input('less',a,stdin),
+  more:(a,stdin)=>input('more',a,stdin),
+  tac:(a,stdin)=>each('tac',a,stdin,l=>l.reverse()),
+  rev:(a,stdin)=>each('rev',a,stdin,l=>l.map(x=>[...x].reverse().join(''))),
+  nl:(a,stdin)=>each('nl',a,stdin,l=>l.map((x,i)=>String(i+1).padStart(6)+'  '+x)),
+  cut(a,stdin,f,raw){
+    let d='\t',n=0;const files=[];
+    for(let i=0;i<raw.length;i++){const w=raw[i];
+      if(w.startsWith('-d'))d=w.slice(2)||raw[++i];
+      else if(w.startsWith('-f'))n=+(w.slice(2)||raw[++i]);
+      else files.push(w)}
+    if(!(n>0)||!d)return fail('usage: cut -d , -f 1 FILE');
+    return each('cut',files,stdin,l=>l.map(x=>x.includes(d)?x.split(d)[n-1]??'':x));
+  },
+  tr(a,stdin,f,raw){
+    const set=s=>s.replace(/(.)-(.)/g,(_,x,y)=>{let o='';for(let c=x.charCodeAt(0);c<=y.charCodeAt(0);c++)o+=String.fromCharCode(c);return o});
+    if(raw.length!==2)return fail('usage: cat FILE | tr a-z A-Z');
+    if(raw[0]==='-d'){const s=set(raw[1]);return [...stdin].filter(c=>!s.includes(c)).join('')}
+    const x=set(raw[0]),y=set(raw[1]);
+    return [...stdin].map(c=>{const i=x.indexOf(c);return i<0?c:y[Math.min(i,y.length-1)]??c}).join('');
+  },
+  sed(a,stdin){
+    const m=(a[0]||'').match(/^s\/([^\/]*)\/([^\/]*)\/(g?)$/);
+    if(!m||!m[1])return fail('usage: sed s/old/new/g FILE  (plain text only)');
+    return each('sed',a.slice(1),stdin,l=>l.map(x=>m[3]?x.split(m[1]).join(m[2]):x.replace(m[1],()=>m[2])));
+  },
+  tee(a,stdin,f){for(const t of a)write(t,stdin,f.includes('a'));return stdin},
+  diff(a){
+    if(a.length!==2)return fail('usage: diff FILE1 FILE2');
+    const x=read('diff',a[0]),y=read('diff',a[1]);
+    if(x===null||y===null)return;
+    const p=lines(x),q=lines(y),out=[];
+    for(let i=0;i<Math.max(p.length,q.length);i++)if(p[i]!==q[i]){out.push('line '+(i+1)+':');if(i<p.length)out.push('< '+p[i]);if(i<q.length)out.push('> '+q[i])}
+    return join(out);
+  },
+  seq(a){
+    const s=a.length>1?+a[0]:1,e=+a[a.length-1];
+    if(!a.length||!Number.isInteger(s)||!Number.isInteger(e)||e-s>999)return fail('usage: seq 10  (up to 1000 numbers)');
+    return join(Array.from({length:Math.max(0,e-s+1)},(_,i)=>String(s+i)));
+  },
+  cal(){
+    const d=new Date(),y=d.getFullYear(),m=d.getMonth();
+    const cells=Array(new Date(y,m,1).getDay()).fill('  ');
+    for(let i=1;i<=new Date(y,m+1,0).getDate();i++)cells.push(String(i).padStart(2));
+    const weeks=[];while(cells.length)weeks.push(cells.splice(0,7).join(' '));
+    return '    '+d.toLocaleString('en',{month:'long'})+' '+y+'\nSu Mo Tu We Th Fr Sa\n'+join(weeks);
+  },
+  stat(a){const p=real('stat',a[0]);if(p)return '  File: '+a[0]+'\n  Size: '+size(p)+'\n  Type: '+(isDir(p)?'directory':'regular file')+'\nAccess: '+(meta(p).m).toString(8).padStart(4,'0')+' '+rwx(p)+'\n Owner: '+meta(p).o+'   Group: '+meta(p).g+'\n'},
+  file(a){const p=real('file',a[0]);if(p)return a[0]+': '+(isDir(p)?'directory':!S.fs[p]?'empty':S.fs[p].startsWith('#!')?'shell script':'ASCII text')+'\n'},
+  du(a){const p=real('du',a[0]??'.');if(p)return tree(p).reduce((n,k)=>n+size(k),0)+'\t'+(a[0]??'.')+'  (bytes)\n'},
+  df:()=>'Filesystem  Size  Used Avail Use% Mounted on\n/dev/sda1    20G  4.1G   15G  22% /\n(pretend values)\n',
+  free:()=>'       total   used   free\nMem:    4.0G   1.2G   2.8G\nSwap:   2.0G     0B   2.0G\n(pretend values)\n',
+  uptime:()=>'up '+Math.floor(performance.now()/60000)+' min, 1 user\n',
+  env:()=>'USER='+S.user+'\nHOME='+homeOf(S.user)+'\nPWD='+S.cwd+'\nSHELL=/bin/bash\n',
+  which:a=>join(a.filter(n=>own(C,n)).map(n=>'/usr/bin/'+n)),
+  basename:a=>a[0]?base(a[0].replace(/\/+$/,''))+'\n':fail('usage: basename PATH'),
+  dirname:a=>{if(!a[0])return fail('usage: dirname PATH');const t=a[0].replace(/\/+$/,''),i=t.lastIndexOf('/');return (i<0?'.':t.slice(0,i)||'/')+'\n'},
+  ping:a=>a[0]?'PING '+a[0]+' (pretend)\n64 bytes from '+a[0]+': time=12 ms\n64 bytes from '+a[0]+': time=11 ms\n':fail('usage: ping HOST'),
+  ip:()=>'2: eth0: <UP> (pretend)\n    inet 192.168.1.10/24\n',
+
+  vim(a){
+    if(!a[0])return fail('usage: vim FILE');
+    const p=path(a[0]);
+    if(isDir(p))return fail('vim: '+a[0]+': Is a directory');
+    if(!isDir(parent(p)))return fail('vim: '+a[0]+': No such file or directory');
+    open(p,'vim');
+  },
+  chmod(a,_,f,raw){
+    const spec=raw.find(w=>w!=='-R'),files=raw.filter(w=>w!=='-R'&&w!==spec);
+    if(!files.length||newMode(spec,0)===null)return fail('usage: chmod 755 FILE  or  chmod u+x FILE');
+    change('chmod',files,raw.includes('-R')?'R':'',p=>{
+      if(S.user!=='root'&&meta(p).o!==S.user)return fail("chmod: changing '"+base(p)+"': Operation not permitted");
+      setMeta(p,{m:newMode(spec,meta(p).m)});
+    });
+  },
+  chown(a,_,f){
+    if(a.length<2)return fail('usage: chown USER[:GROUP] FILE');
+    if(!isRoot('chown'))return;
+    const [u,g]=a[0].split(':');
+    if(u&&!named('chown',u))return;
+    if(g&&!S.groups.includes(g))return fail("chown: invalid group: '"+g+"'");
+    change('chown',a.slice(1),f,p=>setMeta(p,{...(u&&{o:u}),...(g&&{g})}));
+  },
+  useradd(a,_,f){
+    const n=a[0];
+    if(!n)return fail('usage: useradd -m NAME');
+    if(!isRoot('useradd'))return;
+    if(!/^[a-z_][a-z0-9_-]*$/.test(n)||n in Object.prototype)return fail("useradd: invalid user name '"+n+"'");
+    if(own(S.users,n))return fail("useradd: user '"+n+"' already exists");
+    S.users[n]=[n];if(!S.groups.includes(n))S.groups.push(n);
+    if(f.includes('m')&&!has('/home/'+n)){S.fs['/home/'+n]=null;S.meta['/home/'+n]={o:n,g:n,m:0o750}}
+  },
+  userdel(a,_,f){
+    const n=a[0];
+    if(!n)return fail('usage: userdel -r NAME');
+    if(!isRoot('userdel')||!named('userdel',n))return;
+    if(n==='root'||n==='student'||S.stack.some(s=>s.user===n)||S.user===n)return fail('userdel: '+n+' cannot be deleted here');
+    delete S.users[n];if(f.includes('r'))tree('/home/'+n).forEach(drop);
+  },
+  usermod(a,_,f){
+    const [g,n]=a;
+    if(!f.includes('G')||!n)return fail('usage: usermod -aG GROUP USER');
+    if(!isRoot('usermod')||!named('usermod',n))return;
+    if(!S.groups.includes(g))return fail("usermod: group '"+g+"' does not exist");
+    if(!f.includes('a'))S.users[n]=[n];
+    if(!S.users[n].includes(g))S.users[n].push(g);
+  },
+  groupadd(a){
+    if(!a[0]||!isRoot('groupadd'))return a[0]?undefined:fail('usage: groupadd NAME');
+    if(S.groups.includes(a[0]))return fail("groupadd: group '"+a[0]+"' already exists");
+    S.groups.push(a[0]);
+  },
+  passwd(a){
+    const n=a[0]||S.user;
+    if(!named('passwd',n)||(n!==S.user&&!isRoot('passwd')))return;
+    return 'passwd: password updated successfully (pretend: nothing is stored)\n';
+  },
+  su(a){
+    const n=a.filter(x=>x!=='-')[0]||'root';
+    if(!named('su',n))return;
+    if(S.user!=='root'&&!S.users[S.user].includes('sudo'))return fail('su: Authentication failure');
+    S.stack.push({user:S.user,cwd:S.cwd});S.user=n;
+    if(!reach(S.cwd+'/x')||!can(S.cwd,1))S.cwd=has(homeOf(n))?homeOf(n):'/';
+  },
+  exit(){const s=S.stack.pop();if(!s)return 'There is nowhere to exit to. You can close the tab.\n';S.user=s.user;S.cwd=has(s.cwd)?s.cwd:homeOf(s.user)},
+  id(a){const n=a[0]||S.user;if(!named('id',n))return;return 'uid='+uid(n)+'('+n+') gid='+gid(n)+'('+n+') groups='+S.users[n].map(g=>gid(g)+'('+g+')').join(',')+'\n'},
+  groups(a){const n=a[0]||S.user;if(named('groups',n))return S.users[n].join(' ')+'\n'},
+  find(a,_,f,raw){
+    const i=raw.indexOf('-name'),pat=i<0?null:raw[i+1];
+    const start=raw[0]&&raw[0][0]!=='-'?raw[0]:'.',p=path(start);
+    if(!has(p))return fail("find: '"+start+"': No such file or directory");
+    const re=pat&&new RegExp('^'+pat.replace(/[.+^${}()|[\]\\]/g,'\\$&').replace(/\*/g,'.*').replace(/\?/g,'.')+'$');
+    const out=[];
+    (function walk(k){
+      if(!re||re.test(base(k)))out.push(k===p?start:start.replace(/\/$/,'')+k.slice(p==='/'?0:p.length));
+      if(isDir(k)){if(can(k,4)&&can(k,1))kids(k).forEach(walk);else fail("find: '"+base(k)+"': Permission denied")}
+    })(p);
+    return join(out);
+  },
+  tree(a){
+    const p=path(a[0]||'.');
+    if(!isDir(p))return fail('tree: not a directory');
+    const out=[a[0]||'.'];
+    (function walk(d,pad){
+      if(!can(d,4))return;
+      const l=kids(d).filter(k=>!base(k).startsWith('.'));
+      l.forEach((k,i)=>{const last=i===l.length-1;out.push(pad+(last?'└── ':'├── ')+base(k));if(isDir(k))walk(k,pad+(last?'    ':'│   '))});
+    })(p,'');
+    return join(out);
+  },
+  sort(a,stdin,f){const l=lines(input('sort',a,stdin)).sort(f.includes('n')?(x,y)=>parseFloat(x)-parseFloat(y):undefined);return join(f.includes('r')?l.reverse():l)},
+  uniq:(a,stdin)=>join(lines(input('uniq',a,stdin)).filter((l,i,all)=>l!==all[i-1])),
+  sh:a=>a[0]?script(a[0]):fail('usage: sh FILE'),
+  bash:a=>a[0]?script(a[0]):fail('usage: bash FILE'),
+  ps:()=>'  PID TTY          TIME CMD\n    1 ?        00:00:01 systemd\n 1024 pts/0    00:00:00 bash\n'+(S.killed?'':' 2048 pts/0    00:00:09 sleep\n'),
+  kill(a){const n=a[a.length-1];if(n==='2048'&&!S.killed){S.killed=true;return}fail(n==='1'?'kill: (1) - Operation not permitted':n==='1024'?'kill: that is your own shell; use exit':'kill: ('+(n||'')+') - No such process')},
+  apt(a){
+    if(!['install','update','remove'].includes(a[0]))return fail('usage: sudo apt update | install NAME | remove NAME');
+    if(!isRoot('apt'))return;
+    return a[0]==='update'?'Reading package lists... Done (pretend)\n':(a[0]==='install'?'Installing ':'Removing ')+a.slice(1).join(' ')+'... Done (pretend: no real software changes)\n';
+  },
+  uname:(a,_,f)=>f.includes('a')?'Linux linux 6.8.0-practice x86_64 GNU/Linux (simulated)\n':'Linux\n',
+  hostname:()=>'linux\n'
+});
+function copy(cmd,a,f,move){
+  if(a.length!==2)return fail('usage: '+cmd+' SOURCE DESTINATION');
+  const s=path(a[0]);let d=path(a[1]);
+  if(!has(s))return fail(cmd+": cannot stat '"+a[0]+"': No such file or directory");
+  if(isDir(d))d=path(d+'/'+base(s));
+  if(isDir(s)&&!move&&!/[rR]/.test(f))return fail("cp: -r not specified; omitting directory '"+a[0]+"'");
+  if(d===s||d.startsWith(s+'/'))return fail(cmd+': cannot copy or move something into itself');
+  if(!isDir(parent(d)))return fail(cmd+': '+a[1]+': No such file or directory');
+  if(has(d)&&isDir(d)!==isDir(s))return fail(cmd+': '+a[1]+': types do not match');
+  if(move&&(S.cwd===s||S.cwd.startsWith(s+'/')))return fail('mv: you are inside that folder');
+  if(!reach(s)||(move&&!canChange(s))||(!move&&tree(s).some(k=>!can(k,4))))return fail(cmd+': '+a[0]+': Permission denied');
+  if(!reach(d)||(has(d)?!can(d,2):!canChange(d)))return fail(cmd+': '+a[1]+': Permission denied');
+  for(const k of tree(s)){
+    const n=d+k.slice(s.length),m=meta(k),existed=has(n);
+    S.fs[n]=S.fs[k];
+    if(move){drop(k);S.meta[n]=m}else if(!existed)S.meta[n]={o:S.user,g:S.user,m:m.m};
+  }
+}
+// tokens: {v:text, op:true for unquoted | > >>}
+function tokens(line){
+  const re=/\s*(>>|>|\|\||\||&&|;|(?:"[^"]*"|'[^']*'|[^\s|>;&"']+|&(?!&))+|["'])/y,out=[];let m;
+  while((m=re.exec(line))){
+    const t=m[1];
+    if(t==='"'||t==="'")return null;
+    out.push({op:['>','>>','|','||','&&',';'].includes(t),v:t.replace(/"([^"]*)"|'([^']*)'/g,(_,a,b)=>a??b)});
+  }
+  return out;
+}
+function exec(line){
+  const all=tokens(line);
+  if(!all)return 'bash: missing closing quote\n';
+  const seg=[{join:';',tk:[]}];
+  for(const t of all)t.op&&['||','&&',';'].includes(t.v)?seg.push({join:t.v,tk:[]}):seg[seg.length-1].tk.push(t);
+  let out='',ok=true;
+  for(const s of seg){
+    if(!s.tk.length||(s.join==='&&'&&!ok)||(s.join==='||'&&ok))continue;
+    const r=pipeline(s.tk);out+=r.text;ok=r.ok;
+  }
+  return out;
+}
+function pipeline(tk){
+  const outer=err;err=[];
+  const parts=[[]];for(const t of tk)t.op&&t.v==='|'?parts.push([]):parts[parts.length-1].push(t);
+  let data='';
+  for(const part of parts){
+    let target=null,append=false;const words=[];
+    for(let i=0;i<part.length;i++){
+      if(part[i].op){append=part[i].v==='>>';const n=part[++i];if(!n||n.op){fail('bash: syntax error near >');break}target=n.v}
+      else words.push(part[i].v);
+    }
+    const sudo=words[0]==='sudo';if(sudo)words.shift();
+    let [name,...rest]=words;
+    if(!name){fail(sudo?'usage: sudo COMMAND':'bash: syntax error');break}
+    if(sudo&&S.user!=='root'&&!S.users[S.user].includes('sudo')){fail(S.user+' is not in the sudoers file.');data='';continue}
+    if(name.includes('/')){
+      const p=path(name);
+      if(!has(p)){fail('bash: '+name+': No such file or directory');data=''}
+      else if(isDir(p)||!reach(p)||!(meta(p).m&0o111&&can(p,1))){fail('bash: '+name+': Permission denied');data=''}
+      else{const u=S.user;if(sudo)S.user='root';data=script(name);if(sudo)S.user=u}
+      if(target!==null){write(target,data,append);data=''}
+      continue;
+    }
+    if(!Object.hasOwn(C,name)){fail(name+': command not found');data='';continue}
+    const isFlag=w=>name!=='echo'&&w.length>1&&w[0]==='-';
+    const flags=rest.filter(isFlag).join(''),args=rest.filter(w=>!isFlag(w));
+    const u=S.user,asRoot=sudo&&!['su','exit','cd','vim','nano'].includes(name);
+    if(asRoot)S.user='root';
+    sudoEdit=sudo;
+    data=C[name](args,data,flags,rest)||'';
+    if(asRoot)S.user=u;
+    if(sudo&&(name==='vim'||name==='nano')&&editing)editUser='root';
+    if(target!==null){write(target,data,append);data=''}
+  }
+  const r={text:err.map(e=>e+'\n').join('')+data,ok:!err.length};err=outer;return r;
+}
+const T=[
+  ['See where you are with <code>pwd</code>',c=>c==='pwd'],
+  ['List the files with <code>ls</code>',c=>/^ls\b/.test(c)],
+  ['Make a folder called <code>practice</code>',()=>isDir(HOME+'/practice')],
+  ['Go into it with <code>cd</code>',()=>S.cwd===HOME+'/practice'],
+  ['Make a file there called <code>notes.txt</code>',()=>has(HOME+'/practice/notes.txt')],
+  ['Put some text in it with <code>echo hello &gt; notes.txt</code> or <code>nano</code>',()=>!!S.fs[HOME+'/practice/notes.txt']],
+  ['Read it with <code>cat</code>',c=>/^cat .*notes\.txt/.test(c)&&!!S.fs[HOME+'/practice/notes.txt']],
+  ['Find <code>mango</code> in <code>~/Documents/fruits.txt</code> using <code>grep</code>',(c,o)=>/\bgrep\b/.test(c)&&o.includes('mango')],
+  ['Create a file with <code>vim</code>, type something and save with <code>:wq</code>',c=>c==='vimsave'],
+  ['Add a user: <code>sudo useradd -m ram</code>',()=>Object.keys(S.users).length>2],
+  ['Switch to that user with <code>su ram</code>, then <code>exit</code>',()=>S.stack.length>0],
+  ['Write a script <code>hi.sh</code> containing <code>echo hi</code> and allow it with <code>chmod +x hi.sh</code>',()=>Object.keys(S.fs).some(p=>p.endsWith('/hi.sh')&&S.fs[p]&&meta(p).m&0o100)],
+  ['Run it with <code>./hi.sh</code>',(c,o)=>c==='./hi.sh'&&o.includes('hi')]
+];
+let editing=null,editUser='student',vim=null,sudoEdit=false,pos=0;
+function tasks(){$('tasks').innerHTML=T.map((t,i)=>'<li class="'+(S.done.includes(i)?'done':'')+'">'+t[0]+'</li>').join('')}
+function check(c,o){T.forEach((t,i)=>{if(!S.done.includes(i)&&t[1](c,o))S.done.push(i)});tasks();save()}
+function print(text,cls){const e=document.createElement('span');if(cls)e.className=cls;e.textContent=text;$('out').append(e)}
+const scroll=()=>{$('term').scrollTop=$('term').scrollHeight};
+function run(line){
+  print(prompt(),'ps');print(' '+line+'\n');
+  const c=line.trim();
+  if(c){S.hist.push(c);const o=exec(c);print(o);check(c,o)}
+  pos=S.hist.length;$('ps').textContent=prompt();scroll();
+}
+$('cmd').addEventListener('keydown',e=>{
+  if(e.key==='Enter'){const v=$('cmd').value;$('cmd').value='';run(v)}
+  else if(e.key==='ArrowUp'||e.key==='ArrowDown'){e.preventDefault();pos=Math.max(0,Math.min(S.hist.length,pos+(e.key==='ArrowUp'?-1:1)));$('cmd').value=S.hist[pos]||''}
+});
+function store(){
+  const u=S.user;S.user=editUser;err=[];
+  const t=$('text').value;write(editing,t?t+'\n':'',false);
+  S.user=u;const ok=!err.length;if(!ok)say(err[0]);err=[];save();
+  if(ok&&vim){vim.dirty=false;check('vimsave','')}else if(ok)check('nano','');
+  return ok;
+}
+function close(){
+  editing=null;vim=null;$('editor').style.display='none';$('row').style.display='flex';
+  check('','');$('cmd').focus();scroll();
+}
+$('save').onclick=()=>{if(store())close();else{print('nano: Permission denied, not saved\n');close()}};
+$('cancel').onclick=()=>close();
+const T_=$('text');
+function normal(){vim.mode='normal';vim.pend='';$('vcmd').style.display='none';say('NORMAL');T_.focus()}
+function command(){vim.mode='cmd';$('vcmd').value=':';$('vcmd').style.display='inline';say('');$('vcmd').focus()}
+function key(k){
+  const v=T_.value,i=T_.selectionStart,s=v.lastIndexOf('\n',i-1)+1;
+  let e=v.indexOf('\n',i);if(e<0)e=v.length;
+  const at=n=>{n=Math.max(0,Math.min(T_.value.length,n));T_.setSelectionRange(n,n)};
+  const edit=(t,n)=>{vim.undo.push([v,i]);vim.dirty=true;T_.value=t;at(n)};
+  const ins=()=>{vim.undo.push([v,i]);vim.mode='insert';say('-- INSERT --')};
+  const two=vim.pend+k;vim.pend='';
+  const line=(n,col)=>{const l=v.split('\n');n=Math.max(0,Math.min(l.length-1,n));at(l.slice(0,n).join('\n').length+(n?1:0)+Math.min(col,l[n].length))};
+  const row=v.slice(0,i).split('\n').length-1;
+  if(two==='dd'){vim.yank=v.slice(s,e);const t=e<v.length?v.slice(0,s)+v.slice(e+1):v.slice(0,Math.max(0,s-1));edit(t,Math.min(s,t.length))}
+  else if(two==='yy')vim.yank=v.slice(s,e);
+  else if(two==='gg')at(0);
+  else if('dyg'.includes(k))vim.pend=k;
+  else if(k==='i')ins();
+  else if(k==='a'){ins();at(Math.min(i+1,e))}
+  else if(k==='I'){ins();at(s)}
+  else if(k==='A'){ins();at(e)}
+  else if(k==='o'){ins();T_.value=v.slice(0,e)+'\n'+v.slice(e);vim.dirty=true;at(e+1)}
+  else if(k==='O'){ins();T_.value=v.slice(0,s)+'\n'+v.slice(s);vim.dirty=true;at(s)}
+  else if(k==='h')at(Math.max(s,i-1));
+  else if(k==='l')at(Math.min(e,i+1));
+  else if(k==='j')line(row+1,i-s);
+  else if(k==='k')line(row-1,i-s);
+  else if(k==='0')at(s);
+  else if(k==='$')at(e);
+  else if(k==='G')line(1e9,0);
+  else if(k==='x'){if(i<e)edit(v.slice(0,i)+v.slice(i+1),i)}
+  else if(k==='p')edit(v.slice(0,e)+'\n'+vim.yank+v.slice(e),e+1);
+  else if(k==='u'){const u=vim.undo.pop();if(u){T_.value=u[0];at(u[1]);vim.dirty=true}}
+  else if(k===':')command();
+}
+T_.addEventListener('keydown',ev=>{
+  if(!vim)return;
+  if(ev.key==='Escape'){ev.preventDefault();normal()}
+  else if(vim.mode!=='insert'&&!ev.ctrlKey&&!ev.metaKey&&(ev.key.length===1||['Enter','Backspace','Delete','Tab'].includes(ev.key))){ev.preventDefault();if(ev.key.length===1)key(ev.key)}
+});
+T_.addEventListener('beforeinput',ev=>{
+  if(!vim)return;
+  if(vim.mode==='insert'){vim.dirty=true;return}
+  ev.preventDefault();if(ev.data)for(const c of ev.data){if(vim.mode==='normal')key(c)}
+});
+$('vcmd').addEventListener('keydown',ev=>{
+  if(ev.key==='Escape'){ev.preventDefault();normal();return}
+  if(ev.key!=='Enter')return;
+  ev.preventDefault();
+  const c=$('vcmd').value.replace(/^:/,'').trim();normal();
+  if(c==='w'){if(store())say('written')}
+  else if(c==='wq'||c==='x'){if(store())close()}
+  else if(c==='q'){if(vim.dirty)say('No write since last change (:q! to override)');else close()}
+  else if(c==='q!')close();
+  else say('Not an editor command: '+c);
+});
+$('esc').onclick=()=>vim&&normal();$('colon').onclick=()=>vim&&command();
+$('term').onclick=()=>{if(!editing&&!String(getSelection()))$('cmd').focus()};
+$('reset').onclick=()=>{S=fresh();pos=0;$('out').textContent='';close();tasks();$('ps').textContent=prompt();save()};
+const GROUPS={'Files and folders':'pwd ls cd mkdir rmdir touch cp mv rm find tree stat file du basename dirname','Reading and text':'cat less more head tail grep wc sort uniq cut tr sed nl tac rev diff echo tee seq','Editors and scripts':'vim nano sh bash','Users and permissions':'sudo su exit whoami id groups useradd userdel usermod groupadd passwd chmod chown','System and network':'ps kill apt uname hostname df free uptime date cal env which ping ip','Help':'help man history clear'};
+for(const [title,list] of Object.entries(GROUPS)){
+  const t=document.createElement('h3');t.textContent=title;
+  const g=document.createElement('div');g.className='grid';
+  for(const n of list.split(' ')){
+    const b=document.createElement('button'),c=document.createElement('code');c.textContent=n;
+    b.append(c,' '+HELP[n]);b.onclick=()=>{if(editing)return;$('cmd').value=n+' ';$('cmd').focus();$('term').scrollIntoView({block:'nearest'})};g.append(b);
+  }
+  $('cmds').append(t,g);
+}
+pos=S.hist.length;tasks();$('ps').textContent=prompt();
+</script>
+</body>
+</html>
