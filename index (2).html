@@ -1,0 +1,990 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Linux Practice Lab</title>
+<meta name="claude:search" content="A simulated Linux terminal for beginners. Type commands such as ls, cd, mkdir and cat against a pretend file system and tick off practice tasks. Also a Linux command line trainer.">
+<style>
+:root{--bg:#f3f5f2;--fg:#1b221e;--mute:#5c6a62;--card:#fff;--line:#d9dfd8;--acc:#11734a;--accfg:#fff}
+@media (prefers-color-scheme:dark){:root{--bg:#0d100f;--fg:#e5ebe7;--mute:#93a199;--card:#171c19;--line:#29322d;--acc:#4fd38f;--accfg:#06210f}}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.55 system-ui,sans-serif}
+header,main{max-width:1280px;margin:auto;padding:12px 14px}
+header{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between}
+h1{font-size:20px;margin:0}h2{font-size:17px;margin:0 0 8px}h3{font-size:15px;margin:0 0 6px}
+nav{display:flex;gap:4px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:4px}
+button,input,select{font:inherit;color:var(--fg);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:7px 12px}
+button{cursor:pointer}button:disabled{cursor:default;opacity:.7}:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+nav button{border:0;background:none}nav button[aria-selected=true]{background:var(--acc);color:var(--accfg)}
+code{font-family:ui-monospace,Menlo,Consolas,monospace}
+#v-term{display:grid;gap:14px;grid-template-columns:minmax(0,1fr) minmax(300px,420px);align-items:start}
+#side{display:grid;gap:14px;min-width:0}
+#map{max-height:68dvh;overflow:auto;font:13px/1.4 ui-monospace,Menlo,Consolas,monospace}
+#map ul{list-style:none;margin:0;padding:0 0 0 11px}#map>ul{padding:0}
+#map li{margin:0;padding:2px 0 0 14px;position:relative}
+#map ul ul>li::before{content:"";position:absolute;left:0;top:0;bottom:0;border-left:1px solid var(--mute)}
+#map ul ul>li:last-child::before{bottom:auto;height:14px}
+#map ul ul>li::after{content:"";position:absolute;left:0;top:13px;width:11px;border-top:1px solid var(--mute)}
+#map .node{display:inline-block;border:1px solid var(--line);border-radius:6px;padding:1px 7px;background:var(--bg);color:var(--fg);font:inherit;text-align:left;overflow-wrap:anywhere}
+#map .top{font-weight:700;border-color:var(--acc)}#map .here{border:2px solid var(--acc)}
+#map .new{background:var(--acc);color:var(--accfg)}#map small{color:var(--mute);margin-left:6px}
+.box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px}
+#term{background:#0b0f0d;color:#d7e4dc;border-radius:12px;border:1px solid #27322c;height:68vh;height:68dvh;min-height:300px;overflow:auto;padding:12px;font:14px/1.5 ui-monospace,Menlo,Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere;cursor:text}
+#row{display:flex;gap:8px}#ps,.ps{color:#6ee7a0}
+#cmd{flex:1;min-width:6ch;background:none;border:0;border-radius:0;color:inherit;padding:0}#cmd:focus-visible{outline:0}
+#editor{display:none}textarea{width:100%;height:240px;background:#151c18;color:inherit;border:1px solid #3a4a41;font:inherit;padding:8px}
+#editor button,#vcmd{background:#151c18;color:#d7e4dc;border-color:#3a4a41}
+#vbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap}#vcmd{width:8em;display:none}
+#keys{display:flex;gap:6px;overflow-x:auto;padding:8px 0}#keys button{flex:none;min-width:42px;font-family:ui-monospace,monospace}
+ol{padding-left:20px;margin:0 0 10px}li{margin-bottom:6px}li.done{color:var(--acc)}li.done::after{content:" ✓"}
+.filters{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px}#q{flex:1;min-width:180px}
+#list{display:grid;gap:8px;grid-template-columns:repeat(auto-fill,minmax(min(250px,100%),1fr))}
+.card{display:flex;flex-direction:column;align-items:flex-start;text-align:left;gap:2px;overflow-wrap:anywhere;min-width:0}
+.card code{font-weight:600}.card span{color:var(--mute)}.card small{margin-top:auto}.yes{color:var(--acc)}.no{color:var(--mute)}
+#v-guide{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(330px,100%),1fr))}
+#v-guide p{margin:4px 0}.run{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.run button{font:13px ui-monospace,Menlo,monospace;padding:4px 8px}
+@media(max-width:800px){#v-term{grid-template-columns:minmax(0,1fr)}#term{height:56dvh;font-size:13px}header{justify-content:center}nav{width:100%}nav button{flex:1}input,select{font-size:16px}#cmd{font-size:16px}}
+</style>
+</head>
+<body>
+<header><h1>Linux Practice Lab</h1>
+<nav aria-label="Sections"><button id="t-term" aria-selected="true">Terminal</button><button id="t-lib" aria-selected="false">Commands</button><button id="t-guide" aria-selected="false">Guide</button></nav></header>
+<main>
+<div id="v-term">
+<div style="min-width:0">
+<div id="term"><div id="out">This is a simulated Linux machine. Nothing here touches your real computer.
+Type help, or open the Guide tab to start.
+
+</div>
+<div id="editor"><div id="ename"></div><textarea id="text" spellcheck="false" autocapitalize="off"></textarea><div id="nbar"><button id="save">Save and close</button> <button id="cancel">Close without saving</button></div><div id="vbar"><button id="esc">Esc</button><button id="colon">:</button><input id="vcmd" aria-label="vim command" autocomplete="off" autocapitalize="off" spellcheck="false"><span id="vmsg"></span></div></div>
+<div id="row"><span id="ps"></span><input id="cmd" aria-label="command" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go"></div></div>
+<div id="keys"><button data-k="run">Enter</button><button data-k="tab">Tab</button><button data-k="up" aria-label="previous command">↑</button><button data-k="down" aria-label="next command">↓</button><button data-k="-">-</button><button data-k="/">/</button><button data-k="~">~</button><button data-k="|">|</button><button data-k="*">*</button><button data-k="&gt;">&gt;</button><button data-k="sudo ">sudo</button><button data-k="clear">clear</button></div>
+</div>
+<div id="side"><section class="box"><h2>Computer map</h2><p style="margin:0 0 8px;color:var(--mute)">Updates as you type. New items light up. Tap a folder to open or close it.</p><div id="map"></div></section>
+<aside class="box"><h2>Tasks</h2><ol id="tasks"></ol><button id="reset">Start over</button></aside></div>
+</div>
+<section id="v-lib" hidden>
+<div class="filters"><input id="q" type="search" placeholder="Search: delete user, firewall, git..." aria-label="Search commands"><select id="cat" aria-label="Category"><option value="">All categories</option></select><label><input id="runs" type="checkbox"> Only ones that work here</label></div>
+<p id="count"></p><div id="list"></div><p><button id="more">Show more</button></p>
+</section>
+<section id="v-guide" hidden>
+<div class="box"><h3>1. Find your way</h3><p><code>pwd</code> shows where you are, <code>ls</code> lists, <code>cd</code> moves. <code>/</code> is the top folder, <code>~</code> is home, <code>..</code> is one level up.</p><div class="run"><button data-run="pwd">pwd</button><button data-run="ls -la">ls -la</button><button data-run="cd /">cd /</button><button data-run="cd ~">cd ~</button></div></div>
+<div class="box"><h3>2. Create, copy, move</h3><p><code>mkdir</code> makes folders, <code>touch</code> and <code>echo &gt;</code> make files, <code>cp</code> copies, <code>mv</code> moves or renames.</p><div class="run"><button data-run="mkdir -p lab/notes">mkdir -p lab/notes</button><button data-run="echo hello > lab/a.txt">echo hello &gt; lab/a.txt</button><button data-run="cp lab/a.txt lab/b.txt">cp</button><button data-run="tree lab">tree lab</button></div></div>
+<div class="box"><h3>3. Delete safely</h3><p><code>rm</code> deletes files and <code>rm -r</code> deletes folders. There is no recycle bin, so run <code>ls</code> with the same pattern first.</p><div class="run"><button data-run="ls lab/*.txt">ls lab/*.txt</button><button data-run="rm -v lab/*.txt">rm -v lab/*.txt</button><button data-run="rm -r lab">rm -r lab</button></div></div>
+<div class="box"><h3>4. Read and search</h3><p><code>cat</code> shows a file, <code>grep</code> finds lines, and <code>|</code> sends output to the next command.</p><div class="run"><button data-run="cat ~/Documents/fruits.txt">cat</button><button data-run="grep -n an ~/Documents/fruits.txt">grep -n</button><button data-run="cat ~/Documents/fruits.txt | sort -r | head -n 3">pipes</button></div></div>
+<div class="box"><h3>5. Users and groups</h3><p><code>sudo</code> runs a command as root, the administrator. Add a user, check it, then delete it.</p><div class="run"><button data-run="sudo adduser sita">add sita</button><button data-run="getent passwd">list users</button><button data-run="sudo usermod -aG sudo sita">give sudo</button><button data-run="sudo deluser --remove-home sita">delete sita</button></div></div>
+<div class="box"><h3>6. Permissions</h3><p>r = read (4), w = write (2), x = execute (1), for owner, group and others. So 640 means owner read and write, group read, others nothing.</p><div class="run"><button data-run="ls -l">ls -l</button><button data-run="chmod 640 welcome.txt">chmod 640</button><button data-run="sudo chown root welcome.txt">chown</button></div></div>
+<div class="box"><h3>7. Run a web server</h3><p>Run these in order: install, start, view the page, check the log, open the firewall.</p><div class="run"><button data-run="sudo apt install nginx">install</button><button data-run="sudo systemctl start nginx">start</button><button data-run="curl localhost">curl localhost</button><button data-run="journalctl -u nginx">log</button><button data-run="sudo ufw allow 80">allow 80</button></div></div>
+<div class="box"><h3>8. Back up and tidy</h3><p><code>tar</code> packs folders into one file. <code>ps</code> and <code>kill</code> manage processes.</p><div class="run"><button data-run="tar -czf backup.tar.gz Documents">back up</button><button data-run="tar -tzf backup.tar.gz">look inside</button><button data-run="ps">ps</button><button data-run="kill 2048">kill 2048</button></div></div>
+<div class="box"><h3>Computer map</h3><p>The map beside the terminal shows users, groups, services and the folder tree. Run a command and watch it change.</p></div>
+<div class="box"><h3>Keys and help</h3><p>Tab completes names, ↑ and ↓ repeat commands, Ctrl+L clears. <code>man rm</code> or <code>rm --help</code> explains a command.</p><p>In Vim: <code>i</code> types, <code>Esc</code> stops, <code>:wq</code> saves and quits, <code>:q!</code> quits without saving.</p></div>
+<div class="box"><h3>What is simulated</h3><p>This is a teaching model. "Try it" puts an example in the terminal; change the file names to ones you have. "Reference only" examples need real Linux. Networking, packages and services are pretend. Use a virtual machine or WSL for real practice.</p></div>
+</section>
+</main>
+<script>
+const HOME='/home/student',KEY='linux-practice-v1';
+const fresh=()=>({user:'student',stack:[],meta:{'/tmp':{o:'root',g:'root',m:0o777},'/root':{o:'root',g:'root',m:0o700}},users:{root:['root'],student:['student','sudo']},groups:['root','student','sudo'],fs:{'/etc':null,'/tmp':null,'/root':null,'/etc/hostname':'linux\n','/':null,'/home':null,[HOME]:null,[HOME+'/Documents']:null,[HOME+'/Downloads']:null,[HOME+'/welcome.txt']:'Welcome to Linux!\nType help to see the commands.\n',[HOME+'/Documents/fruits.txt']:'apple\nbanana\nmango\norange\npineapple\n'},cwd:HOME,hist:[],done:[]});
+function upgrade(s){
+  const f=fresh();
+  s.user??='student';s.stack??=[];s.meta??={};s.users??=f.users;s.groups??=f.groups;
+  for(const p of ['/etc','/tmp','/root','/etc/hostname'])if(!(p in s.fs))s.fs[p]=f.fs[p];
+  s.meta['/tmp']??={o:'root',g:'root',m:0o777};s.meta['/root']??={o:'root',g:'root',m:0o700};
+  for(const d of ['/bin','/boot','/dev','/usr','/usr/bin','/usr/share','/var','/var/log'])if(!(d in s.fs))s.fs[d]=null;
+  s.fs['/etc/os-release']??='NAME="Ubuntu"\nVERSION="24.04 LTS (simulated)"\n';
+  s.fs['/var/log/syslog']??='boot: system started\nnetwork: connected\nerror: example error for grep practice\n';
+  return s;
+}
+let S;
+try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&s.fs)S=upgrade(s)}catch(e){}
+S??=upgrade(fresh());
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+const $=i=>document.getElementById(i);
+const has=p=>Object.prototype.hasOwnProperty.call(S.fs,p);
+const isDir=p=>has(p)&&S.fs[p]===null;
+const own=(o,k)=>Object.prototype.hasOwnProperty.call(o,k);
+const homeOf=u=>u==='root'?'/root':'/home/'+u;
+function meta(p){
+  if(own(S.meta,p))return S.meta[p];
+  const h=p.match(/^\/home\/([^/]+)/),u=h&&own(S.users,h[1])?h[1]:'root';
+  return {o:u,g:u,m:isDir(p)?(h&&p===h[0]?0o750:0o755):0o644};
+}
+const setMeta=(p,c)=>{S.meta[p]={...meta(p),...c}};
+function can(p,bit){
+  if(S.user==='root')return true;
+  const m=meta(p),shift=m.o===S.user?6:S.users[S.user].includes(m.g)?3:0;
+  return !!((m.m>>shift)&bit);
+}
+function reach(p){for(let d=parent(p);p!=='/';d=parent(d)){if(has(d)&&!can(d,1))return false;if(d==='/')break}return true}
+const canChange=p=>reach(p)&&can(parent(p),2)&&can(parent(p),1)&&!(parent(p)==='/tmp'&&S.user!=='root'&&meta(p).o!==S.user);
+const born=p=>{S.meta[p]={o:S.user,g:S.user,m:isDir(p)?0o755:0o644}};
+const drop=k=>{delete S.fs[k];delete S.meta[k]};
+const rwx=p=>(isDir(p)?'d':'-')+[6,3,0].map(s=>{const b=meta(p).m>>s&7;return (b&4?'r':'-')+(b&2?'w':'-')+(b&1?'x':'-')}).join('');
+function path(a){
+  if(a==='~'||a.startsWith('~/'))a=homeOf(S.user)+a.slice(1);
+  const out=[];
+  for(const s of (a.startsWith('/')?a:S.cwd+'/'+a).split('/')){if(s==='..')out.pop();else if(s&&s!=='.')out.push(s)}
+  return '/'+out.join('/');
+}
+const parent=p=>p.slice(0,p.lastIndexOf('/'))||'/';
+const base=p=>p.slice(p.lastIndexOf('/')+1);
+const kids=d=>Object.keys(S.fs).filter(p=>p!=='/'&&parent(p)===d).sort();
+const tree=p=>Object.keys(S.fs).filter(k=>k===p||k.startsWith(p+'/'));
+const short=p=>{const h=homeOf(S.user);return p===h?'~':p.startsWith(h+'/')?'~'+p.slice(h.length):p};
+const prompt=()=>S.user+'@linux:'+short(S.cwd)+(S.user==='root'?'#':'$');
+let err=[];
+const fail=m=>{err.push(m)};
+function write(a,data,append){
+  const p=path(a);
+  if(isDir(p))return fail(a+': Is a directory');
+  if(!isDir(parent(p)))return fail(a+': No such file or directory');
+  if(!reach(p)||(has(p)?!can(p,2):!canChange(p)))return fail(a+': Permission denied');
+  if(!has(p)){S.fs[p]='';born(p)}
+  S.fs[p]=(append&&has(p)?S.fs[p]:'')+data;
+}
+function virtual(p){
+  if(p==='/etc/passwd')return C.getent(['passwd']);
+  if(p==='/etc/group')return C.getent(['group']);
+  return {'/etc/hosts':'127.0.0.1 localhost\n127.0.1.1 linux\n','/etc/resolv.conf':'nameserver 192.168.1.1\n','/etc/fstab':'/dev/sda1 / ext4 defaults 0 1\n','/proc/cpuinfo':'model name : Practice CPU\ncpu cores : 2\n','/proc/meminfo':'MemTotal: 4096000 kB\nMemFree: 2800000 kB\n'}[p]??null;
+}
+function read(cmd,a){
+  const p=path(a);
+  const virt=virtual(p);if(virt!==null)return virt;
+  if(!has(p))return fail(cmd+': '+a+': No such file or directory'),null;
+  if(isDir(p))return fail(cmd+': '+a+': Is a directory'),null;
+  if(!reach(p)||!can(p,4))return fail(cmd+': '+a+': Permission denied'),null;
+  return S.fs[p];
+}
+const lines=t=>t===''?[]:t.replace(/\n$/,'').split('\n');
+const join=l=>l.length?l.join('\n')+'\n':'';
+const input=(cmd,files,stdin)=>files.length?files.map(f=>read(cmd,f)||'').join(''):stdin;
+const HELP={less:'view a file',more:'view a file',tac:'show lines last to first',rev:'reverse each line',nl:'number the lines',cut:'pick columns (cut -d , -f 1)',tr:'swap characters (tr a-z A-Z)',sed:'replace text (sed s/old/new/g)',tee:'save output and show it',diff:'compare two files',seq:'print numbers (seq 5)',cal:'calendar',stat:'details of a file',file:'what kind of file',du:'size of files',df:'disk space',free:'memory use',uptime:'time since start',env:'show variables',which:'where a command lives',basename:'name part of a path',dirname:'folder part of a path',ping:'test a connection (pretend)',ip:'network address (pretend)',bash:'run a script file',vim:'edit a file (i = type, Esc, :wq = save and quit)',chmod:'change permissions (755 or u+x)',chown:'change owner (needs sudo)',sudo:'run one command as root',useradd:'add a user (-m makes a home folder)',userdel:'delete a user (-r removes home)',usermod:'add a user to a group (-aG)',groupadd:'add a group',passwd:'set a password (pretend)',su:'switch user',exit:'go back to the previous user',id:'user and group numbers',groups:'groups you belong to',find:'search for files (-name "*.txt")',tree:'show folders as a tree',sort:'sort lines (-r reverse, -n numbers)',uniq:'remove repeated neighbouring lines',sh:'run a script file',ps:'list processes',kill:'stop a process',apt:'install software (pretend)',uname:'system name (-a all)',hostname:'machine name',pwd:'show the current folder',ls:'list files (-a hidden, -l details)',cd:'change folder (cd .. goes up)',mkdir:'make a folder',touch:'make an empty file',cat:'show a file',echo:'print text (> saves, >> adds)',nano:'edit a file',cp:'copy (-r for folders)',mv:'move or rename',rm:'delete (-r for folders)',rmdir:'delete an empty folder',grep:'find lines containing text',head:'first lines of a file',tail:'last lines of a file',wc:'count lines, words, bytes',history:'past commands',whoami:'your username',date:'date and time',man:'help for one command',clear:'clear the screen',help:'this list'};
+const C={
+  help:()=>Object.entries(HELP).map(([k,v])=>k.padEnd(9)+v).join('\n')+'\nUse | to pass output on, e.g. cat file | grep a\n',
+  man:a=>a[0]in HELP&&Object.hasOwn(HELP,a[0])?a[0]+' - '+HELP[a[0]]+'\n':fail('No manual entry for '+(a[0]||'(nothing)')),
+  pwd:()=>S.cwd+'\n',
+  whoami:()=>S.user+'\n',
+  date:()=>new Date().toString()+'\n',
+  history:()=>join(S.hist.map((h,i)=>String(i+1).padStart(4)+'  '+h)),
+  clear:()=>{$('out').textContent=''},
+  ls(a,_,f){
+    let out='';
+    for(const t of a.length?a:['.']){
+      const p=path(t);
+      if(!has(p)){fail("ls: cannot access '"+t+"': No such file or directory");continue}
+      if(!reach(p)||(isDir(p)&&!can(p,4))){fail("ls: cannot open directory '"+t+"': Permission denied");continue}
+      let l=isDir(p)&&!f.includes('d')?kids(p):[p];
+      if(!f.includes('a'))l=l.filter(x=>x===p||!base(x).startsWith('.'));
+      const names=l.map(x=>(f.includes('l')?rwx(x)+' '+meta(x).o.padEnd(8)+meta(x).g.padEnd(8)+String(isDir(x)?4096:new Blob([S.fs[x]]).size).padStart(6)+' ':'')+base(x)+(isDir(x)?'/':''));
+      if(a.length>1&&isDir(p))out+=t+':\n';
+      out+=names.length?names.join(f.includes('l')?'\n':'  ')+'\n':'';
+    }
+    return out;
+  },
+  cd(a){
+    const p=path(a[0]||'~');
+    if(has(p)&&isDir(p)&&(!reach(p)||!can(p,1)))return fail('cd: '+a[0]+': Permission denied');
+    if(!has(p))return fail('cd: '+a[0]+': No such file or directory');
+    if(!isDir(p))return fail('cd: '+a[0]+': Not a directory');
+    S.cwd=p;
+  },
+  mkdir(a,_,f){
+    for(const t of a){
+      const p=path(t);
+      if(f.includes('p')){let c='';for(const s of p.slice(1).split('/')){c+='/'+s;if(!has(c)){if(!canChange(c)){fail('mkdir: '+t+': Permission denied');break}S.fs[c]=null;born(c)}else if(!isDir(c)){fail('mkdir: '+t+': Not a directory');break}}}
+      else if(has(p))fail("mkdir: cannot create directory '"+t+"': File exists");
+      else if(!isDir(parent(p)))fail("mkdir: cannot create directory '"+t+"': No such file or directory");
+      else if(!canChange(p))fail("mkdir: cannot create directory '"+t+"': Permission denied");
+      else{S.fs[p]=null;born(p)}
+    }
+  },
+  touch(a){for(const t of a)if(!has(path(t)))write(t,'')},
+  cat:(a,stdin)=>input('cat',a,stdin),
+  echo:(a,_,f,raw)=>raw.join(' ')+'\n',
+  rm(a,_,f){
+    for(const t of a){
+      const p=path(t);
+      if(!has(p)){if(!f.includes('f'))fail("rm: cannot remove '"+t+"': No such file or directory")}
+      else if(isDir(p)&&!/[rR]/.test(f))fail("rm: cannot remove '"+t+"': Is a directory");
+      else if(p==='/'||S.cwd===p||S.cwd.startsWith(p+'/'))fail("rm: cannot remove '"+t+"': you are inside it");
+      else if(!canChange(p)||tree(p).some(k=>isDir(k)&&kids(k).length&&!can(k,2)))fail("rm: cannot remove '"+t+"': Permission denied");
+      else tree(p).forEach(drop);
+    }
+  },
+  rmdir(a){
+    for(const t of a){
+      const p=path(t);
+      if(!isDir(p))fail("rmdir: failed to remove '"+t+"': Not a directory");
+      else if(kids(p).length)fail("rmdir: failed to remove '"+t+"': Directory not empty");
+      else if(p===S.cwd)fail("rmdir: failed to remove '"+t+"': you are inside it");
+      else if(!canChange(p))fail("rmdir: failed to remove '"+t+"': Permission denied");
+      else drop(p);
+    }
+  },
+  cp:(a,_,f)=>copy('cp',a,f,false),
+  mv:(a,_,f)=>copy('mv',a,f,true),
+  grep(a,stdin,f){
+    if(!a.length)return fail('usage: grep TEXT FILE');
+    const i=f.includes('i'),n=s=>i?s.toLowerCase():s;
+    return join(lines(input('grep',a.slice(1),stdin)).filter(l=>n(l).includes(n(a[0]))));
+  },
+  head:(a,stdin)=>join(lines(input('head',a,stdin)).slice(0,10)),
+  tail:(a,stdin)=>join(lines(input('tail',a,stdin)).slice(-10)),
+  wc(a,stdin,f){
+    const t=input('wc',a,stdin),v={l:(t.match(/\n/g)||[]).length,w:(t.match(/\S+/g)||[]).length,c:new Blob([t]).size};
+    const k=['l','w','c'].filter(x=>f.includes(x));
+    return (k.length?k:['l','w','c']).map(x=>v[x]).join(' ')+(a[0]?' '+a[0]:'')+'\n';
+  },
+  nano(a){
+    if(!a[0])return fail('usage: nano FILE');
+    const p=path(a[0]);
+    if(isDir(p))return fail('nano: '+a[0]+': Is a directory');
+    if(!isDir(parent(p)))return fail('nano: '+a[0]+': No such file or directory');
+    open(p,'nano');
+  }
+};
+function open(p,kind){
+  if(has(p)&&!sudoEdit&&(!reach(p)||!can(p,4)))return fail(kind+': '+base(p)+': Permission denied');
+  editing=p;editUser=S.user;vim=kind==='vim'?{mode:'normal',pend:'',yank:'',undo:[],dirty:false}:null;
+  $('text').value=(S.fs[p]||'').replace(/\n$/,'');
+  $('ename').textContent=(vim?'vim ':'nano ')+short(p);
+  $('nbar').style.display=vim?'none':'block';$('vbar').style.display=vim?'flex':'none';
+  $('vcmd').style.display='none';say(vim?'NORMAL: press i to type':'');
+  $('editor').style.display='block';$('row').style.display='none';
+  setTimeout(()=>{$('text').focus();$('text').setSelectionRange(0,0)});
+}
+const say=m=>{$('vmsg').textContent=m};
+const isRoot=c=>S.user==='root'||(fail(c+': Permission denied (try sudo)'),false);
+const named=(c,n)=>own(S.users,n)||(fail(c+": user '"+n+"' does not exist"),false);
+const uid=u=>u==='root'?0:999+Object.keys(S.users).indexOf(u);
+const gid=g=>S.groups.indexOf(g)?999+S.groups.indexOf(g):0;
+function newMode(spec,old,dir){
+  if(/^[0-7]{3}$/.test(spec))return parseInt(spec,8);
+  let m=old;
+  for(const part of spec.split(',')){
+    const x=part.match(/^([ugoa]*)([+=-])([rwx]*)$/);if(!x)return null;
+    const who=!x[1]||x[1].includes('a')?'ugo':x[1];
+    const bits=[...x[3]].reduce((n,c)=>n|{r:4,w:2,x:1}[c],0);
+    for(const w of who){const s={u:6,g:3,o:0}[w];
+      if(x[2]==='+')m|=bits<<s;else if(x[2]==='-')m&=~(bits<<s);else m=m&~(7<<s)|bits<<s}
+  }
+  return m;
+}
+function change(cmd,a,f,fn){
+  for(const t of a){
+    const p=path(t);
+    if(!has(p)){fail(cmd+": cannot access '"+t+"': No such file or directory");continue}
+    if(!reach(p)){fail(cmd+': '+t+': Permission denied');continue}
+    (f.includes('R')?tree(p):[p]).forEach(fn);
+  }
+}
+let depth=0;
+function script(file){
+  const t=read('sh',file);if(t===null)return '';
+  if(depth>4)return fail('sh: too many nested scripts'),'';
+  depth++;let out='';const before=err;
+  for(const l of lines(t)){const c=l.trim();if(c&&c[0]!=='#')out+=exec(c)}
+  depth--;err=before;return out;
+}
+const size=p=>isDir(p)?4096:new Blob([S.fs[p]]).size;
+const real=(c,a)=>{if(a===undefined)return fail(c+': missing file name'),null;const p=path(a);if(!has(p)||!reach(p))return fail(c+": cannot access '"+a+"': "+(has(p)?'Permission denied':'No such file or directory')),null;return p};
+const each=(cmd,a,stdin,fn)=>join(fn(lines(input(cmd,a,stdin))));
+Object.assign(C,{
+  less:(a,stdin)=>input('less',a,stdin),
+  more:(a,stdin)=>input('more',a,stdin),
+  tac:(a,stdin)=>each('tac',a,stdin,l=>l.reverse()),
+  rev:(a,stdin)=>each('rev',a,stdin,l=>l.map(x=>[...x].reverse().join(''))),
+  nl:(a,stdin)=>each('nl',a,stdin,l=>l.map((x,i)=>String(i+1).padStart(6)+'  '+x)),
+  cut(a,stdin,f,raw){
+    let d='\t',n=0;const files=[];
+    for(let i=0;i<raw.length;i++){const w=raw[i];
+      if(w.startsWith('-d'))d=w.slice(2)||raw[++i];
+      else if(w.startsWith('-f'))n=+(w.slice(2)||raw[++i]);
+      else files.push(w)}
+    if(!(n>0)||!d)return fail('usage: cut -d , -f 1 FILE');
+    return each('cut',files,stdin,l=>l.map(x=>x.includes(d)?x.split(d)[n-1]??'':x));
+  },
+  tr(a,stdin,f,raw){
+    const set=s=>s.replace(/(.)-(.)/g,(_,x,y)=>{let o='';for(let c=x.charCodeAt(0);c<=y.charCodeAt(0);c++)o+=String.fromCharCode(c);return o});
+    if(raw.length!==2)return fail('usage: cat FILE | tr a-z A-Z');
+    if(raw[0]==='-d'){const s=set(raw[1]);return [...stdin].filter(c=>!s.includes(c)).join('')}
+    const x=set(raw[0]),y=set(raw[1]);
+    return [...stdin].map(c=>{const i=x.indexOf(c);return i<0?c:y[Math.min(i,y.length-1)]??c}).join('');
+  },
+  sed(a,stdin){
+    const m=(a[0]||'').match(/^s\/([^\/]*)\/([^\/]*)\/(g?)$/);
+    if(!m||!m[1])return fail('usage: sed s/old/new/g FILE  (plain text only)');
+    return each('sed',a.slice(1),stdin,l=>l.map(x=>m[3]?x.split(m[1]).join(m[2]):x.replace(m[1],()=>m[2])));
+  },
+  tee(a,stdin,f){for(const t of a)write(t,stdin,f.includes('a'));return stdin},
+  diff(a){
+    if(a.length!==2)return fail('usage: diff FILE1 FILE2');
+    const x=read('diff',a[0]),y=read('diff',a[1]);
+    if(x===null||y===null)return;
+    const p=lines(x),q=lines(y),out=[];
+    for(let i=0;i<Math.max(p.length,q.length);i++)if(p[i]!==q[i]){out.push('line '+(i+1)+':');if(i<p.length)out.push('< '+p[i]);if(i<q.length)out.push('> '+q[i])}
+    return join(out);
+  },
+  seq(a){
+    const s=a.length>1?+a[0]:1,e=+a[a.length-1];
+    if(!a.length||!Number.isInteger(s)||!Number.isInteger(e)||e-s>999)return fail('usage: seq 10  (up to 1000 numbers)');
+    return join(Array.from({length:Math.max(0,e-s+1)},(_,i)=>String(s+i)));
+  },
+  cal(){
+    const d=new Date(),y=d.getFullYear(),m=d.getMonth();
+    const cells=Array(new Date(y,m,1).getDay()).fill('  ');
+    for(let i=1;i<=new Date(y,m+1,0).getDate();i++)cells.push(String(i).padStart(2));
+    const weeks=[];while(cells.length)weeks.push(cells.splice(0,7).join(' '));
+    return '    '+d.toLocaleString('en',{month:'long'})+' '+y+'\nSu Mo Tu We Th Fr Sa\n'+join(weeks);
+  },
+  stat(a){const p=real('stat',a[0]);if(p)return '  File: '+a[0]+'\n  Size: '+size(p)+'\n  Type: '+(isDir(p)?'directory':'regular file')+'\nAccess: '+(meta(p).m).toString(8).padStart(4,'0')+' '+rwx(p)+'\n Owner: '+meta(p).o+'   Group: '+meta(p).g+'\n'},
+  file(a){const p=real('file',a[0]);if(p)return a[0]+': '+(isDir(p)?'directory':!S.fs[p]?'empty':S.fs[p].startsWith('#!')?'shell script':'ASCII text')+'\n'},
+  du(a){const p=real('du',a[0]??'.');if(p)return tree(p).reduce((n,k)=>n+size(k),0)+'\t'+(a[0]??'.')+'  (bytes)\n'},
+  df:()=>'Filesystem  Size  Used Avail Use% Mounted on\n/dev/sda1    20G  4.1G   15G  22% /\n(pretend values)\n',
+  free:()=>'       total   used   free\nMem:    4.0G   1.2G   2.8G\nSwap:   2.0G     0B   2.0G\n(pretend values)\n',
+  uptime:()=>'up '+Math.floor(performance.now()/60000)+' min, 1 user\n',
+  env:()=>'USER='+S.user+'\nHOME='+homeOf(S.user)+'\nPWD='+S.cwd+'\nSHELL=/bin/bash\n',
+  which:a=>join(a.filter(n=>own(C,n)).map(n=>'/usr/bin/'+n)),
+  basename:a=>a[0]?base(a[0].replace(/\/+$/,''))+'\n':fail('usage: basename PATH'),
+  dirname:a=>{if(!a[0])return fail('usage: dirname PATH');const t=a[0].replace(/\/+$/,''),i=t.lastIndexOf('/');return (i<0?'.':t.slice(0,i)||'/')+'\n'},
+  ping:a=>a[0]?'PING '+a[0]+' (pretend)\n64 bytes from '+a[0]+': time=12 ms\n64 bytes from '+a[0]+': time=11 ms\n':fail('usage: ping HOST'),
+  ip:()=>'2: eth0: <UP> (pretend)\n    inet 192.168.1.10/24\n',
+
+  vim(a){
+    if(!a[0])return fail('usage: vim FILE');
+    const p=path(a[0]);
+    if(isDir(p))return fail('vim: '+a[0]+': Is a directory');
+    if(!isDir(parent(p)))return fail('vim: '+a[0]+': No such file or directory');
+    open(p,'vim');
+  },
+  chmod(a,_,f,raw){
+    const spec=raw.find(w=>w!=='-R'),files=raw.filter(w=>w!=='-R'&&w!==spec);
+    if(!files.length||newMode(spec,0)===null)return fail('usage: chmod 755 FILE  or  chmod u+x FILE');
+    change('chmod',files,raw.includes('-R')?'R':'',p=>{
+      if(S.user!=='root'&&meta(p).o!==S.user)return fail("chmod: changing '"+base(p)+"': Operation not permitted");
+      setMeta(p,{m:newMode(spec,meta(p).m)});
+    });
+  },
+  chown(a,_,f){
+    if(a.length<2)return fail('usage: chown USER[:GROUP] FILE');
+    if(!isRoot('chown'))return;
+    const [u,g]=a[0].split(':');
+    if(u&&!named('chown',u))return;
+    if(g&&!S.groups.includes(g))return fail("chown: invalid group: '"+g+"'");
+    change('chown',a.slice(1),f,p=>setMeta(p,{...(u&&{o:u}),...(g&&{g})}));
+  },
+  useradd(a,_,f){
+    const n=a[0];
+    if(!n)return fail('usage: useradd -m NAME');
+    if(!isRoot('useradd'))return;
+    if(!/^[a-z_][a-z0-9_-]*$/.test(n)||n in Object.prototype)return fail("useradd: invalid user name '"+n+"'");
+    if(own(S.users,n))return fail("useradd: user '"+n+"' already exists");
+    S.users[n]=[n];if(!S.groups.includes(n))S.groups.push(n);
+    if(f.includes('m')&&!has('/home/'+n)){S.fs['/home/'+n]=null;S.meta['/home/'+n]={o:n,g:n,m:0o750}}
+  },
+  userdel(a,_,f){
+    const n=a[0];
+    if(!n)return fail('usage: userdel -r NAME');
+    if(!isRoot('userdel')||!named('userdel',n))return;
+    if(n==='root'||n==='student'||S.stack.some(s=>s.user===n)||S.user===n)return fail('userdel: '+n+' cannot be deleted here');
+    delete S.users[n];if(f.includes('r'))tree('/home/'+n).forEach(drop);
+    if(!Object.values(S.users).some(g=>g.includes(n)))S.groups=S.groups.filter(g=>g!==n);
+  },
+  usermod(a,_,f){
+    const [g,n]=a;
+    if(!f.includes('G')||!n)return fail('usage: usermod -aG GROUP USER');
+    if(!isRoot('usermod')||!named('usermod',n))return;
+    if(!S.groups.includes(g))return fail("usermod: group '"+g+"' does not exist");
+    if(!f.includes('a'))S.users[n]=[n];
+    if(!S.users[n].includes(g))S.users[n].push(g);
+  },
+  groupadd(a){
+    if(!a[0]||!isRoot('groupadd'))return a[0]?undefined:fail('usage: groupadd NAME');
+    if(S.groups.includes(a[0]))return fail("groupadd: group '"+a[0]+"' already exists");
+    S.groups.push(a[0]);
+  },
+  passwd(a){
+    const n=a[0]||S.user;
+    if(!named('passwd',n)||(n!==S.user&&!isRoot('passwd')))return;
+    return 'passwd: password updated successfully (pretend: nothing is stored)\n';
+  },
+  su(a){
+    const n=a.filter(x=>x!=='-')[0]||'root';
+    if(!named('su',n))return;
+    if(S.user!=='root'&&!S.users[S.user].includes('sudo'))return fail('su: Authentication failure');
+    S.stack.push({user:S.user,cwd:S.cwd});S.user=n;
+    if(!reach(S.cwd+'/x')||!can(S.cwd,1))S.cwd=has(homeOf(n))?homeOf(n):'/';
+  },
+  exit(){const s=S.stack.pop();if(!s)return 'There is nowhere to exit to. You can close the tab.\n';S.user=s.user;S.cwd=has(s.cwd)?s.cwd:homeOf(s.user)},
+  id(a){const n=a[0]||S.user;if(!named('id',n))return;return 'uid='+uid(n)+'('+n+') gid='+gid(n)+'('+n+') groups='+S.users[n].map(g=>gid(g)+'('+g+')').join(',')+'\n'},
+  groups(a){const n=a[0]||S.user;if(named('groups',n))return S.users[n].join(' ')+'\n'},
+  find(a,_,f,raw){
+    const i=raw.indexOf('-name'),pat=i<0?null:raw[i+1];
+    const start=raw[0]&&raw[0][0]!=='-'?raw[0]:'.',p=path(start);
+    if(!has(p))return fail("find: '"+start+"': No such file or directory");
+    const re=pat&&new RegExp('^'+pat.replace(/[.+^${}()|[\]\\]/g,'\\$&').replace(/\*/g,'.*').replace(/\?/g,'.')+'$');
+    const out=[];
+    (function walk(k){
+      if(!re||re.test(base(k)))out.push(k===p?start:start.replace(/\/$/,'')+k.slice(p==='/'?0:p.length));
+      if(isDir(k)){if(can(k,4)&&can(k,1))kids(k).forEach(walk);else fail("find: '"+base(k)+"': Permission denied")}
+    })(p);
+    return join(out);
+  },
+  tree(a){
+    const p=path(a[0]||'.');
+    if(!isDir(p))return fail('tree: not a directory');
+    const out=[a[0]||'.'];
+    (function walk(d,pad){
+      if(!can(d,4))return;
+      const l=kids(d).filter(k=>!base(k).startsWith('.'));
+      l.forEach((k,i)=>{const last=i===l.length-1;out.push(pad+(last?'└── ':'├── ')+base(k));if(isDir(k))walk(k,pad+(last?'    ':'│   '))});
+    })(p,'');
+    return join(out);
+  },
+  sort(a,stdin,f){const l=lines(input('sort',a,stdin)).sort(f.includes('n')?(x,y)=>parseFloat(x)-parseFloat(y):undefined);return join(f.includes('r')?l.reverse():l)},
+  uniq:(a,stdin)=>join(lines(input('uniq',a,stdin)).filter((l,i,all)=>l!==all[i-1])),
+  sh:a=>a[0]?script(a[0]):fail('usage: sh FILE'),
+  bash:a=>a[0]?script(a[0]):fail('usage: bash FILE'),
+  ps:()=>'  PID TTY          TIME CMD\n    1 ?        00:00:01 systemd\n 1024 pts/0    00:00:00 bash\n'+(S.killed?'':' 2048 pts/0    00:00:09 sleep\n'),
+  kill(a){const n=a[a.length-1];if(n==='2048'&&!S.killed){S.killed=true;return}fail(n==='1'?'kill: (1) - Operation not permitted':n==='1024'?'kill: that is your own shell; use exit':'kill: ('+(n||'')+') - No such process')},
+  apt(a){
+    if(!['install','update','remove'].includes(a[0]))return fail('usage: sudo apt update | install NAME | remove NAME');
+    if(!isRoot('apt'))return;
+    return a[0]==='update'?'Reading package lists... Done (pretend)\n':(a[0]==='install'?'Installing ':'Removing ')+a.slice(1).join(' ')+'... Done (pretend: no real software changes)\n';
+  },
+  uname:(a,_,f)=>f.includes('a')?'Linux linux 6.8.0-practice x86_64 GNU/Linux (simulated)\n':'Linux\n',
+  hostname:()=>'linux\n'
+});
+function copy(cmd,a,f,move){
+  if(a.length!==2)return fail('usage: '+cmd+' SOURCE DESTINATION');
+  const s=path(a[0]);let d=path(a[1]);
+  if(!has(s))return fail(cmd+": cannot stat '"+a[0]+"': No such file or directory");
+  if(isDir(d))d=path(d+'/'+base(s));
+  if(isDir(s)&&!move&&!/[rR]/.test(f))return fail("cp: -r not specified; omitting directory '"+a[0]+"'");
+  if(d===s||d.startsWith(s+'/'))return fail(cmd+': cannot copy or move something into itself');
+  if(!isDir(parent(d)))return fail(cmd+': '+a[1]+': No such file or directory');
+  if(has(d)&&isDir(d)!==isDir(s))return fail(cmd+': '+a[1]+': types do not match');
+  if(move&&(S.cwd===s||S.cwd.startsWith(s+'/')))return fail('mv: you are inside that folder');
+  if(!reach(s)||(move&&!canChange(s))||(!move&&tree(s).some(k=>!can(k,4))))return fail(cmd+': '+a[0]+': Permission denied');
+  if(!reach(d)||(has(d)?!can(d,2):!canChange(d)))return fail(cmd+': '+a[1]+': Permission denied');
+  for(const k of tree(s)){
+    const n=d+k.slice(s.length),m=meta(k),existed=has(n);
+    S.fs[n]=S.fs[k];
+    if(move){drop(k);S.meta[n]=m}else if(!existed)S.meta[n]={o:S.user,g:S.user,m:m.m};
+  }
+}
+// tokens: {v:text, op:true for unquoted | > >>}
+function tokens(line){
+  const re=/\s*(>>|>|\|\||\||&&|;|(?:"[^"]*"|'[^']*'|[^\s|>;&"']+|&(?!&))+|["'])/y,out=[];let m;
+  while((m=re.exec(line))){
+    const t=m[1];
+    if(t==='"'||t==="'")return null;
+    out.push({raw:t,op:['>','>>','|','||','&&',';'].includes(t),v:t.replace(/"([^"]*)"|'([^']*)'/g,(_,a,b)=>a??b)});
+  }
+  return out;
+}
+function exec(line){
+  const all=tokens(line);
+  if(!all)return 'bash: missing closing quote\n';
+  const seg=[{join:';',tk:[]}];
+  for(const t of all)t.op&&['||','&&',';'].includes(t.v)?seg.push({join:t.v,tk:[]}):seg[seg.length-1].tk.push(t);
+  let out='',ok=true;
+  for(const s of seg){
+    if(!s.tk.length||(s.join==='&&'&&!ok)||(s.join==='||'&&ok))continue;
+    const r=pipeline(s.tk);out+=r.text;ok=r.ok;
+  }
+  return out;
+}
+function pipeline(tk){
+  const outer=err;err=[];
+  const parts=[[]];for(const t of tk)t.op&&t.v==='|'?parts.push([]):parts[parts.length-1].push(t);
+  let data='';
+  for(const part of parts){
+    let target=null,append=false;const words=[];
+    for(let i=0;i<part.length;i++){
+      if(part[i].op){append=part[i].v==='>>';const n=part[++i];if(!n||n.op){fail('bash: syntax error near >');break}target=expand(n)[0]}
+      else words.push(...expand(part[i]));
+    }
+    if(words[0]&&own(S.alias,words[0]))words.splice(0,1,...tokens(S.alias[words[0]]).map(t=>t.v));
+    const sudo=words[0]==='sudo';if(sudo)words.shift();
+    let [name,...rest]=words;
+    if(!name){fail(sudo?'usage: sudo COMMAND':'bash: syntax error');break}
+    if(sudo&&S.user!=='root'&&!S.users[S.user].includes('sudo')){fail(S.user+' is not in the sudoers file.');data='';continue}
+    if(name.includes('/')){
+      const p=path(name);
+      if(!has(p)){fail('bash: '+name+': No such file or directory');data=''}
+      else if(isDir(p)||!reach(p)||!(meta(p).m&0o111&&can(p,1))){fail('bash: '+name+': Permission denied');data=''}
+      else{const u=S.user;if(sudo)S.user='root';data=script(name);if(sudo)S.user=u}
+      if(target!==null){write(target,data,append);data=''}
+      continue;
+    }
+    if(!Object.hasOwn(C,name)){fail(name+': command not found');data='';continue}
+    if(args0Help(rest)&&own(HELP,name)){data=name+' - '+HELP[name]+'\n';if(target!==null){write(target,data,append);data=''}continue}
+    const isFlag=w=>name!=='echo'&&w.length>1&&w[0]==='-';
+    const flags=rest.filter(isFlag).join(''),args=rest.filter(w=>!isFlag(w));
+    const u=S.user,asRoot=sudo&&!['su','exit','cd','vim','nano'].includes(name);
+    if(asRoot)S.user='root';
+    sudoEdit=sudo;
+    data=C[name](args,data,flags,rest)||'';
+    if(asRoot)S.user=u;
+    if(sudo&&(name==='vim'||name==='nano')&&editing)editUser='root';
+    if(target!==null){write(target,data,append);data=''}
+  }
+  const r={text:err.filter(Boolean).map(e=>e+'\n').join('')+data,ok:!err.length};err=outer;return r;
+}
+const T=[
+  ['See where you are with <code>pwd</code>',c=>c==='pwd'],
+  ['List the files with <code>ls</code>',c=>/^ls\b/.test(c)],
+  ['Make a folder called <code>practice</code>',()=>isDir(HOME+'/practice')],
+  ['Go into it with <code>cd</code>',()=>S.cwd===HOME+'/practice'],
+  ['Make a file there called <code>notes.txt</code>',()=>has(HOME+'/practice/notes.txt')],
+  ['Put some text in it with <code>echo hello &gt; notes.txt</code> or <code>nano</code>',()=>!!S.fs[HOME+'/practice/notes.txt']],
+  ['Read it with <code>cat</code>',c=>/^cat .*notes\.txt/.test(c)&&!!S.fs[HOME+'/practice/notes.txt']],
+  ['Find <code>mango</code> in <code>~/Documents/fruits.txt</code> using <code>grep</code>',(c,o)=>/\bgrep\b/.test(c)&&o.includes('mango')],
+  ['Create a file with <code>vim</code>, type something and save with <code>:wq</code>',c=>c==='vimsave'],
+  ['Add a user: <code>sudo useradd -m ram</code>',()=>Object.keys(S.users).length>2],
+  ['Switch to that user with <code>su ram</code>, then <code>exit</code>',()=>S.stack.length>0],
+  ['Write a script <code>hi.sh</code> containing <code>echo hi</code> and allow it with <code>chmod +x hi.sh</code>',()=>Object.keys(S.fs).some(p=>p.endsWith('/hi.sh')&&S.fs[p]&&meta(p).m&0o100)],
+  ['Run it with <code>./hi.sh</code>',(c,o)=>c==='./hi.sh'&&o.includes('hi')]
+];
+const args0Help=r=>r.length===1&&r[0]==='--help';
+const opened={};let known=null;
+let editing=null,editUser='student',vim=null,sudoEdit=false,pos=0;
+function tasks(){drawMap();$('tasks').innerHTML=T.map((t,i)=>'<li class="'+(S.done.includes(i)?'done':'')+'">'+t[0]+'</li>').join('')}
+function drawMap(){
+  if(!S.svc)return;
+  const seen=new Set(),fresh_=[];
+  const item=(key,label,note,kids_,folder)=>{
+    seen.add(key);
+    const li=document.createElement('li'),el=document.createElement(folder?'button':'span');
+    el.className='node';el.textContent=label;
+    if(known&&!known.has(key)){el.classList.add('new');fresh_.push(el)}
+    li.append(el);
+    if(note){const s=document.createElement('small');s.textContent=note;li.append(s)}
+    if(kids_&&kids_.length){const u=document.createElement('ul');u.append(...kids_);li.append(u)}
+    return li;
+  };
+  const folder=p=>{
+    const all=kids(p).filter(k=>!base(k).startsWith('.'));
+    // open by default: the top, home, and anything on the way to where you are
+    const def=p==='/'||p==='/home'||p.startsWith('/home/')||S.cwd===p||S.cwd.startsWith(p+'/');
+    const open=opened[p]??def;
+    const children=all.map(k=>{
+      if(isDir(k))return folder(k);
+      return item('f:'+k,'📄 '+base(k));
+    });
+    // still record hidden-away items so they do not look new when opened
+    if(!open)tree(p).forEach(k=>seen.add((isDir(k)?'d:':'f:')+k));
+    const li=item('d:'+p,(all.length?(open?'▾ ':'▸ '):'')+'📁 '+(p==='/'?'/':base(p)),p===S.cwd?'← you are here':(!open&&all.length?all.length+' inside':''),open?children:null,true);
+    const el=li.firstChild;if(p===S.cwd)el.classList.add('here');
+    el.setAttribute('aria-expanded',open);el.onclick=()=>{opened[p]=!open;drawMap()};
+    return li;
+  };
+  const users=Object.keys(S.users).map(u=>item('u:'+u,'👤 '+u,[u===S.user?'← logged in':'',S.users[u].filter(g=>g!==u).join(', ')].filter(Boolean).join(' · ')));
+  const groups=S.groups.map(g=>item('g:'+g,'👥 '+g,Object.keys(S.users).filter(u=>S.users[u].includes(g)).join(', ')||'no members'));
+  const services=Object.entries(S.svc).map(([n,v])=>item('s:'+n+':'+v.on,(v.on?'🟢 ':'⚪ ')+n,v.on?'running'+(SERVICES[n]?' · port '+SERVICES[n]:''):'stopped'));
+  const top=item('computer','💻 linux computer','',[
+    item('h:users','Users','',users),
+    item('h:groups','Groups','',groups),
+    item('h:services','Services','',services),
+    item('h:disk','Files and folders','',[folder('/')])
+  ]);
+  top.firstChild.classList.add('top');
+  const u=document.createElement('ul');u.append(top);
+  const box=$('map'),at=box.scrollTop;box.textContent='';box.append(u);box.scrollTop=at;
+  if(fresh_.length){const r=fresh_[0].getBoundingClientRect(),b=box.getBoundingClientRect();box.scrollTop+=r.top-b.top-box.clientHeight/2}
+  known=seen;
+}
+function check(c,o){T.forEach((t,i)=>{if(!S.done.includes(i)&&t[1](c,o))S.done.push(i)});tasks();save()}
+function print(text,cls){const e=document.createElement('span');if(cls)e.className=cls;e.textContent=text;$('out').append(e)}
+const scroll=()=>{$('term').scrollTop=$('term').scrollHeight};
+function run(line){
+  print(prompt(),'ps');print(' '+line+'\n');
+  const c=line.trim();
+  if(c){S.hist.push(c);const o=exec(c);print(o);check(c,o)}
+  pos=S.hist.length;$('ps').textContent=prompt();scroll();
+}
+$('cmd').addEventListener('keydown',e=>{
+  if(e.key==='Enter'){const v=$('cmd').value;$('cmd').value='';run(v)}
+  else if(e.key==='ArrowUp'||e.key==='ArrowDown'){e.preventDefault();pos=Math.max(0,Math.min(S.hist.length,pos+(e.key==='ArrowUp'?-1:1)));$('cmd').value=S.hist[pos]||''}
+});
+function store(){
+  const u=S.user;S.user=editUser;err=[];
+  const t=$('text').value;write(editing,t?t+'\n':'',false);
+  S.user=u;const ok=!err.length;if(!ok)say(err[0]);err=[];save();
+  if(ok&&vim){vim.dirty=false;check('vimsave','')}else if(ok)check('nano','');
+  return ok;
+}
+function close(){
+  editing=null;vim=null;$('editor').style.display='none';$('row').style.display='flex';
+  check('','');$('cmd').focus();scroll();
+}
+$('save').onclick=()=>{if(store())close();else{print('nano: Permission denied, not saved\n');close()}};
+$('cancel').onclick=()=>close();
+const T_=$('text');
+function normal(){vim.mode='normal';vim.pend='';$('vcmd').style.display='none';say('NORMAL');T_.focus()}
+function command(){vim.mode='cmd';$('vcmd').value=':';$('vcmd').style.display='inline';say('');$('vcmd').focus()}
+function key(k){
+  const v=T_.value,i=T_.selectionStart,s=v.lastIndexOf('\n',i-1)+1;
+  let e=v.indexOf('\n',i);if(e<0)e=v.length;
+  const at=n=>{n=Math.max(0,Math.min(T_.value.length,n));T_.setSelectionRange(n,n)};
+  const edit=(t,n)=>{vim.undo.push([v,i]);vim.dirty=true;T_.value=t;at(n)};
+  const ins=()=>{vim.undo.push([v,i]);vim.mode='insert';say('-- INSERT --')};
+  const two=vim.pend+k;vim.pend='';
+  const line=(n,col)=>{const l=v.split('\n');n=Math.max(0,Math.min(l.length-1,n));at(l.slice(0,n).join('\n').length+(n?1:0)+Math.min(col,l[n].length))};
+  const row=v.slice(0,i).split('\n').length-1;
+  if(two==='dd'){vim.yank=v.slice(s,e);const t=e<v.length?v.slice(0,s)+v.slice(e+1):v.slice(0,Math.max(0,s-1));edit(t,Math.min(s,t.length))}
+  else if(two==='yy')vim.yank=v.slice(s,e);
+  else if(two==='gg')at(0);
+  else if('dyg'.includes(k))vim.pend=k;
+  else if(k==='i')ins();
+  else if(k==='a'){ins();at(Math.min(i+1,e))}
+  else if(k==='I'){ins();at(s)}
+  else if(k==='A'){ins();at(e)}
+  else if(k==='o'){ins();T_.value=v.slice(0,e)+'\n'+v.slice(e);vim.dirty=true;at(e+1)}
+  else if(k==='O'){ins();T_.value=v.slice(0,s)+'\n'+v.slice(s);vim.dirty=true;at(s)}
+  else if(k==='h')at(Math.max(s,i-1));
+  else if(k==='l')at(Math.min(e,i+1));
+  else if(k==='j')line(row+1,i-s);
+  else if(k==='k')line(row-1,i-s);
+  else if(k==='0')at(s);
+  else if(k==='$')at(e);
+  else if(k==='G')line(1e9,0);
+  else if(k==='x'){if(i<e)edit(v.slice(0,i)+v.slice(i+1),i)}
+  else if(k==='p')edit(v.slice(0,e)+'\n'+vim.yank+v.slice(e),e+1);
+  else if(k==='u'){const u=vim.undo.pop();if(u){T_.value=u[0];at(u[1]);vim.dirty=true}}
+  else if(k===':')command();
+}
+T_.addEventListener('keydown',ev=>{
+  if(!vim)return;
+  if(ev.key==='Escape'){ev.preventDefault();normal()}
+  else if(vim.mode!=='insert'&&!ev.ctrlKey&&!ev.metaKey&&(ev.key.length===1||['Enter','Backspace','Delete','Tab'].includes(ev.key))){ev.preventDefault();if(ev.key.length===1)key(ev.key)}
+});
+T_.addEventListener('beforeinput',ev=>{
+  if(!vim)return;
+  if(vim.mode==='insert'){vim.dirty=true;return}
+  ev.preventDefault();if(ev.data)for(const c of ev.data){if(vim.mode==='normal')key(c)}
+});
+$('vcmd').addEventListener('keydown',ev=>{
+  if(ev.key==='Escape'){ev.preventDefault();normal();return}
+  if(ev.key!=='Enter')return;
+  ev.preventDefault();
+  const c=$('vcmd').value.replace(/^:/,'').trim();normal();
+  if(c==='w'){if(store())say('written')}
+  else if(c==='wq'||c==='x'){if(store())close()}
+  else if(c==='q'){if(vim.dirty)say('No write since last change (:q! to override)');else close()}
+  else if(c==='q!')close();
+  else say('Not an editor command: '+c);
+});
+$('esc').onclick=()=>vim&&normal();$('colon').onclick=()=>vim&&command();
+$('term').onclick=()=>{if(!editing&&!String(getSelection()))$('cmd').focus()};
+$('reset').onclick=()=>{if(!confirm2())return;known=null;S=upgrade(fresh());server();pos=0;$('out').textContent='';close();tasks();$('ps').textContent=prompt();save()};
+// ---- wildcards, variables, aliases ----
+function expand(t){
+  const raw=t.raw;
+  const vars={USER:S.user,HOME:homeOf(S.user),PWD:S.cwd,SHELL:'/bin/bash',...S.env};
+  const sub=s=>s.replace(/\$(\{)?([A-Za-z_]\w*)\}?/g,(_,b,n)=>own(vars,n)?vars[n]:'');
+  if(/["']/.test(raw))return [raw.replace(/"([^"]*)"|'([^']*)'|([^"']+)/g,(_,d,s,b)=>s??sub(d??b))];
+  const w=sub(raw);
+  if(!/[*?]/.test(w))return [w];
+  const cut=w.lastIndexOf('/')+1,dir=w.slice(0,cut),pat=w.slice(cut),d=path(dir||'.');
+  if(!isDir(d)||!can(d,4))return [w];
+  const re=glob(pat);
+  const hit=kids(d).map(base).filter(n=>re.test(n)&&(pat[0]==='.'||n[0]!=='.'));
+  return hit.length?hit.map(n=>dir+n):[w];
+}
+const glob=p=>new RegExp('^'+p.replace(/[.+^${}()|[\]\\]/g,'\\$&').replace(/\*/g,'.*').replace(/\?/g,'.')+'$');
+
+// ---- servers: packages, services, firewall ----
+const PKG={nginx:'nginx',apache2:'apache2','openssh-server':'ssh',ssh:'ssh','mysql-server':'mysql',cron:'cron','docker.io':'docker',git:null,curl:null,htop:null};
+const SERVICES={ssh:22,cron:0,nginx:80,apache2:80,mysql:3306,docker:0};
+function server(){
+  S.pkgs??=['openssh-server','cron','curl'];S.svc??={ssh:{on:true,boot:true},cron:{on:true,boot:true}};S.ufw??={on:false,rules:[]};S.env??={};S.alias??={};
+  S.log??=['systemd: system started','sshd: listening on port 22'];
+}
+const log=m=>{S.log.push(m);if(S.log.length>100)S.log.shift()};
+const installed=s=>S.pkgs.some(p=>PKG[p]===s);
+function service(action,name,cmd){
+  name=(name||'').replace(/\.service$/,'');
+  if(!own(SERVICES,name)||!installed(name))return fail(cmd+': Unit '+(name||'(none)')+'.service not found. Install it with sudo apt install first.');
+  const v=S.svc[name]??={on:false,boot:false};
+  if(action==='status')return '● '+name+'.service\n     Loaded: loaded ('+(v.boot?'enabled':'disabled')+')\n     Active: '+(v.on?'active (running)':'inactive (dead)')+'\n';
+  if(action==='is-active')return (v.on?'active':'inactive')+'\n';
+  if(action==='is-enabled')return (v.boot?'enabled':'disabled')+'\n';
+  if(!['start','stop','restart','reload','enable','disable'].includes(action))return fail(cmd+': unknown action '+action);
+  if(!isRoot(cmd))return;
+  if(['start','restart'].includes(action)){
+    if(SERVICES[name]===80&&Object.keys(S.svc).some(o=>o!==name&&S.svc[o].on&&SERVICES[o]===80))return fail('Job for '+name+'.service failed: port 80 is already in use.');
+    v.on=true;
+  }else if(action==='stop')v.on=false;else if(action==='enable')v.boot=true;else if(action==='disable')v.boot=false;
+  log('systemd: '+action+' '+name+'.service');
+}
+const listening=()=>Object.entries(S.svc).filter(([n,v])=>v.on&&SERVICES[n]);
+function mkfile(p,text){const parts=p.split('/');for(let i=2;i<parts.length;i++){const d=parts.slice(0,i).join('/');if(!has(d))S.fs[d]=null}if(!has(p))S.fs[p]=text}
+function apt(a){
+  const [act,...names]=a.filter(x=>x[0]!=='-');
+  if(act==='list')return join(S.pkgs.map(p=>p+' [installed]'));
+  if(act==='search')return join(Object.keys(PKG).filter(p=>p.includes(names[0]||'')));
+  if(!['install','update','upgrade','remove','purge','autoremove'].includes(act))return fail('usage: sudo apt update | install NAME | remove NAME | list');
+  if(!isRoot('apt'))return;
+  if(!['install','remove','purge'].includes(act))return 'Reading package lists... Done (pretend)\n';
+  let out='';
+  for(const n of names){
+    if(!own(PKG,n)){fail('E: Unable to locate package '+n+' (try: apt search)');continue}
+    const s=PKG[n];
+    if(act==='install'){
+      if(!S.pkgs.includes(n))S.pkgs.push(n);
+      if(s){S.svc[s]??={on:false,boot:false};if(SERVICES[s]===80)mkfile('/var/www/html/index.html','<h1>Welcome to '+s+'!</h1>\n')}
+      out+='Setting up '+n+' ... done (pretend)\n'+(s?'Next: sudo systemctl start '+s+'\n':'');
+    }else{S.pkgs=S.pkgs.filter(p=>p!==n);if(s&&!installed(s))delete S.svc[s];out+='Removing '+n+' ... done (pretend)\n'}
+    log('apt: '+act+' '+n);
+  }
+  return out;
+}
+
+// ---- tar: a real archive inside the pretend disk ----
+function tar(a,_,f,raw){
+  const words=raw.slice();let op=words.shift()||'';op=op.replace(/^-/,'');
+  const file=words.shift();
+  if(!/[ctx]/.test(op)||!op.includes('f')||!file)return fail('usage: tar -czf backup.tar.gz FOLDER | tar -tf FILE | tar -xzf FILE');
+  if(op.includes('c')){
+    const items=[];
+    for(const w of words){const p=real('tar',w);if(!p)return;if(tree(p).some(k=>!can(k,4)))return fail('tar: '+w+': Permission denied');
+      for(const k of tree(p))items.push([base(p)+k.slice(p.length),S.fs[k]])}
+    if(!items.length)return fail('tar: nothing to archive');
+    write(file,'TAR1'+JSON.stringify(items),false);return op.includes('v')?join(items.map(i=>i[0])):'';
+  }
+  const t=read('tar',file);if(t===null)return;
+  if(!t.startsWith('TAR1'))return fail('tar: this does not look like a tar archive');
+  const items=JSON.parse(t.slice(4));
+  if(op.includes('t'))return join(items.map(i=>i[0]));
+  for(const [n,data] of items){const p=path(n);if(has(p)?!can(p,2):!canChange(p)){fail('tar: '+n+': Permission denied');continue}
+    const isNew=!has(p);S.fs[p]=data;if(isNew)born(p)}
+  return op.includes('v')?join(items.map(i=>i[0])):'';
+}
+
+// ---- options that take numbers ----
+function count(cmd,a,stdin,raw,fromEnd){
+  let n=10;const files=[];
+  for(let i=0;i<raw.length;i++){const w=raw[i];
+    if(w==='-n')n=+raw[++i];else if(/^-n?\d+$/.test(w))n=+w.replace(/\D/g,'');else if(w[0]!=='-'||w.length===1)files.push(w)}
+  if(!Number.isInteger(n)||n<0)return fail(cmd+': invalid number of lines');
+  const l=lines(input(cmd,files,stdin));return join(fromEnd?(n?l.slice(-n):[]):l.slice(0,n));
+}
+const PROCS=()=>[[1,'root','systemd'],[812,'root','sshd'],[1024,S.user,'bash'],...(S.killed?[]:[[2048,'student','sleep']]),...listening().filter(([n])=>n!=='ssh').map(([n],i)=>[3000+i,'root',n])];
+const net=()=>'State   Local Address:Port   Process\n'+listening().map(([n])=>'LISTEN  0.0.0.0:'+String(SERVICES[n]).padEnd(13)+n+'\n').join('');
+const fake=s=>s+' (pretend)\n';
+function delUser(a,f,raw,cmd){return C.userdel(a,'',raw.includes('--remove-home')?'r':f,raw)}
+
+Object.assign(C,{
+  head:(a,stdin,f,raw)=>count('head',a,stdin,raw,false),
+  tail:(a,stdin,f,raw)=>count('tail',a,stdin,raw,true),
+  grep(a,stdin,f){
+    if(!a.length)return fail('usage: grep [-i -v -n -c -r] TEXT FILE');
+    const i=f.includes('i'),norm=s=>i?s.toLowerCase():s,hit=l=>norm(l).includes(norm(a[0]))!==f.includes('v');
+    let files=a.slice(1);
+    if(/[rR]/.test(f))files=(files.length?files:['.']).flatMap(x=>tree(path(x)).filter(k=>!isDir(k)));
+    const many=files.length>1||/[rR]/.test(f);
+    const src=files.length?files.map(x=>[x,read('grep',x)||'']):[['',stdin]];
+    const out=[];let total=0;
+    for(const [name,text] of src){const m=lines(text).map((l,k)=>[k+1,l]).filter(([,l])=>hit(l));total+=m.length;
+      if(f.includes('c'))out.push((many?name+':':'')+m.length);else for(const [k,l] of m)out.push((many?name+':':'')+(f.includes('n')?k+':':'')+l)}
+    if(!total&&!f.includes('c'))err.push('');
+    return join(out);
+  },
+  rm(a,stdin,f,raw){
+    if(!a.length&&!f.includes('f'))return fail('rm: missing file name');
+    let out='';
+    for(const t of a){
+      const p=path(t);
+      if(!has(p)){if(!f.includes('f'))fail("rm: cannot remove '"+t+"': No such file or directory")}
+      else if(p==='/')fail("rm: it is dangerous to operate on '/' (refused, as on real Linux)");
+      else if(isDir(p)&&!/[rR]/.test(f)&&!(f.includes('d')&&!kids(p).length))fail("rm: cannot remove '"+t+"': Is a directory (use rm -r)");
+      else if(S.cwd===p||S.cwd.startsWith(p+'/'))fail("rm: cannot remove '"+t+"': you are inside it");
+      else if(!canChange(p)||tree(p).some(k=>isDir(k)&&kids(k).length&&!can(k,2)))fail("rm: cannot remove '"+t+"': Permission denied");
+      else{tree(p).forEach(drop);if(f.includes('v'))out+="removed '"+t+"'\n"}
+    }
+    return out;
+  },
+  unlink(a){if(a.length!==1||isDir(path(a[0])))return fail('usage: unlink FILE');C.rm(a,'','',a)},
+  shred(a,_,f){for(const t of a){const p=real('shred',t);if(!p)continue;if(isDir(p)||!can(p,2)){fail('shred: '+t+': cannot shred');continue}S.fs[p]='';if(f.includes('u'))C.rm([t],'','',[t])}},
+  deluser(a,_,f,raw){
+    if(a.length===2){if(!isRoot('deluser')||!named('deluser',a[0]))return;S.users[a[0]]=S.users[a[0]].filter(g=>g!==a[1]||g===a[0]);return}
+    return delUser(a,f,raw);
+  },
+  groupdel(a){
+    const g=a[0];if(!g)return fail('usage: sudo groupdel NAME');if(!isRoot('groupdel'))return;
+    if(!S.groups.includes(g))return fail("groupdel: group '"+g+"' does not exist");
+    if(own(S.users,g)||g==='sudo')return fail("groupdel: cannot remove the group '"+g+"'");
+    S.groups=S.groups.filter(x=>x!==g);for(const u in S.users)S.users[u]=S.users[u].filter(x=>x!==g);
+  },
+  delgroup:a=>C.groupdel(a),addgroup:a=>C.groupadd(a),
+  adduser(a,_,f,raw){
+    if(a.length===2){return C.usermod([a[1],a[0]],'','aG',[])}
+    const r=C.useradd(a,'','m',raw);if(own(S.users,a[0]||''))return r;
+  },
+  getent(a){
+    if(a[0]==='passwd')return join(Object.keys(S.users).filter(u=>!a[1]||u===a[1]).map(u=>u+':x:'+uid(u)+':'+gid(u)+'::'+homeOf(u)+':/bin/bash'));
+    if(a[0]==='group')return join(S.groups.filter(g=>!a[1]||g===a[1]).map(g=>g+':x:'+gid(g)+':'+Object.keys(S.users).filter(u=>u!==g&&S.users[u].includes(g)).join(',')));
+    return fail('usage: getent passwd | getent group');
+  },
+  who:()=>S.user+'    pts/0\n',w:()=>'USER     TTY      WHAT\n'+S.user.padEnd(9)+'pts/0    bash\n',users:()=>S.user+'\n',logname:()=>'student\n',last:()=>'student  pts/0  192.168.1.5  still logged in\n',
+  apt,'apt-get':apt,
+  dpkg:(a,_,f,raw)=>raw.includes('-l')?join(S.pkgs.map(p=>'ii  '+p)):fail('usage: dpkg -l'),
+  systemctl(a){
+    if(!a.length||a[0]==='list-units')return join(Object.entries(S.svc).map(([n,v])=>(n+'.service').padEnd(20)+(v.on?'active running':'inactive dead')));
+    if(a[0]==='daemon-reload')return isRoot('systemctl')?'':undefined;
+    return service(a[0],a[1],'systemctl');
+  },
+  service:a=>a[0]==='--status-all'?join(Object.entries(S.svc).map(([n,v])=>' [ '+(v.on?'+':'-')+' ]  '+n)):service(a[1],a[0],'service'),
+  journalctl(a,_,f,raw){const i=raw.indexOf('-u'),n=raw.indexOf('-n');let l=S.log;if(i>=0)l=l.filter(x=>x.includes(raw[i+1]));if(n>=0)l=l.slice(-(+raw[n+1]||10));return join(l)},
+  dmesg:()=>'[    0.000000] Linux version 6.8.0-practice\n[    1.204000] eth0: link up\n',
+  ufw(a){
+    if(!isRoot('ufw'))return;const [act,x]=a;
+    if(act==='enable'){S.ufw.on=true;return 'Firewall is active\n'}
+    if(act==='disable'){S.ufw.on=false;return 'Firewall stopped\n'}
+    if(act==='status')return 'Status: '+(S.ufw.on?'active\n'+join(S.ufw.rules):'inactive\n');
+    if((act==='allow'||act==='deny')&&x){S.ufw.rules=S.ufw.rules.filter(r=>r.split(' ')[0]!==x);S.ufw.rules.push(x+' '+act.toUpperCase());return 'Rule added\n'}
+    if(act==='delete'&&x){S.ufw.rules=S.ufw.rules.filter(r=>r!==a[2]+' '+x.toUpperCase());return 'Rule deleted\n'}
+    return fail('usage: sudo ufw status | enable | disable | allow 80 | deny 22');
+  },
+  curl(a){
+    const url=a[a.length-1];if(!url)return fail('usage: curl http://localhost');
+    if(!/^(https?:\/\/)?(localhost|127\.0\.0\.1)\/?$/.test(url))return fail('curl: this practice machine has no internet; try: curl localhost');
+    if(!listening().some(([n])=>SERVICES[n]===80))return fail('curl: (7) Failed to connect to localhost port 80: Connection refused');
+    log('web: GET / 200');return S.fs['/var/www/html/index.html']??'';
+  },
+  wget:a=>fail('wget: this practice machine has no internet'),
+  ss:()=>net(),netstat:()=>net(),
+  ifconfig:()=>fake('eth0: inet 192.168.1.10  netmask 255.255.255.0'),
+  ssh:a=>a[0]?fake('ssh: would connect to '+a[0]+'. No real connection is made'):fail('usage: ssh user@host'),
+  scp:a=>a.length===2?fake('scp: would copy '+a[0]+' to '+a[1]):fail('usage: scp FILE user@host:PATH'),
+  'ssh-keygen':()=>{mkfile(homeOf(S.user)+'/.ssh/id_ed25519.pub','ssh-ed25519 AAAA-PRACTICE-KEY '+S.user+'@linux\n');return fake('Key saved in ~/.ssh')},
+  dig:a=>a[0]?fake(a[0]+'. 300 IN A 93.184.0.1'):fail('usage: dig NAME'),
+  nslookup:a=>a[0]?fake('Name: '+a[0]+'  Address: 93.184.0.1'):fail('usage: nslookup NAME'),
+  traceroute:a=>fake(' 1  192.168.1.1  1 ms\n 2  '+(a[0]||'host')+'  12 ms'),
+  hostnamectl:()=>fake('Static hostname: linux\nOperating System: Ubuntu 24.04 LTS'),
+  timedatectl:()=>'Local time: '+new Date().toString()+'\n',
+  lsblk:()=>fake('NAME  SIZE TYPE MOUNTPOINT\nsda    20G disk\nsda1   20G part /'),
+  lscpu:()=>fake('Architecture: x86_64\nCPU(s): 2'),
+  nproc:()=>'2\n',arch:()=>'x86_64\n',
+  mount:()=>fake('/dev/sda1 on / type ext4 (rw)'),
+  top:()=>'  PID USER     COMMAND\n'+join(PROCS().map(p=>String(p[0]).padStart(5)+' '+p[1].padEnd(9)+p[2])),
+  htop:()=>C.top(),
+  ps:(a,_,f,raw)=>C.top(),
+  pgrep:a=>join(PROCS().filter(p=>p[2].includes(a[0]||' ')).map(p=>String(p[0]))),
+  pidof:a=>join(PROCS().filter(p=>p[2]===a[0]).map(p=>String(p[0]))),
+  kill(a){
+    const n=+a[a.length-1],p=PROCS().find(x=>x[0]===n);
+    if(!p)return fail('kill: ('+(a[a.length-1]||'')+') - No such process');
+    if(n===2048&&(S.user==='student'||S.user==='root')){S.killed=true;return}
+    fail('kill: ('+n+') - Operation not permitted (stop services with systemctl)');
+  },
+  pkill(a){const p=PROCS().find(x=>x[2]===a[0]);if(!p)return fail('pkill: no process matched');return C.kill([String(p[0])])},
+  killall:a=>C.pkill(a),
+  crontab(a,_,f,raw){if(raw.includes('-r')){delete S.cron;return}if(raw.includes('-l'))return S.cron||'no crontab\n';const t=a[0]&&read('crontab',a[0]);if(t==null)return a[0]?undefined:fail('usage: crontab FILE | crontab -l | crontab -r');S.cron=t},
+  tar,
+  alias(a,_,f,raw){if(!raw.length)return join(Object.entries(S.alias).map(([k,v])=>'alias '+k+"='"+v+"'"));const m=raw.join(' ').match(/^([\w-]+)=(.+)$/);if(!m)return fail("usage: alias ll='ls -la'");S.alias[m[1]]=m[2]},
+  unalias(a){delete S.alias[a[0]]},
+  export(a,_,f,raw){const m=raw.join(' ').match(/^([A-Za-z_]\w*)=(.*)$/);if(!m)return fail('usage: export NAME=value');S.env[m[1]]=m[2]},
+  unset(a){delete S.env[a[0]]},
+  printenv:a=>a[0]?(S.env[a[0]]??{USER:S.user,HOME:homeOf(S.user),PWD:S.cwd,SHELL:'/bin/bash'}[a[0]]??'')+'\n':C.env(),
+  env:()=>join(Object.entries({USER:S.user,HOME:homeOf(S.user),PWD:S.cwd,SHELL:'/bin/bash',...S.env}).map(e=>e.join('='))),
+  printf:(a,_,f,raw)=>(raw[0]||'').replace(/\\n/g,'\n').replace(/\\t/g,'\t').replace(/%s/g,(()=>{let i=1;return()=>raw[i++]??''})()),
+  expr(a,_,f,raw){const [x,o,y]=[+raw[0],raw[1],+raw[2]];const r={'+':x+y,'-':x-y,'*':x*y,'/':Math.trunc(x/y),'%':x%y}[o];if(raw.length!==3||!Number.isFinite(r))return fail('usage: expr 6 + 2   (quote the *)');return r+'\n'},
+  yes:a=>join(Array(10).fill(a[0]||'y'))+'... (stopped after 10)\n',
+  true:()=>'',false:()=>{err.push('')},
+  shuf:(a,stdin)=>join(lines(input('shuf',a,stdin)).map(x=>[Math.random(),x]).sort((x,y)=>x[0]-y[0]).map(x=>x[1])),
+  fold:(a,stdin)=>join(lines(input('fold',a,stdin)).flatMap(l=>l.match(/.{1,80}/g)||[''])),
+  paste(a){const c=a.map(x=>lines(read('paste',x)||''));return join(Array.from({length:Math.max(0,...c.map(x=>x.length))},(_,i)=>c.map(x=>x[i]??'').join('\t')))},
+  comm(a){if(a.length!==2)return fail('usage: comm FILE1 FILE2 (sorted)');const x=lines(read('comm',a[0])||''),y=lines(read('comm',a[1])||'');return join([...new Set([...x,...y])].sort().map(l=>x.includes(l)?(y.includes(l)?'\t\t'+l:l):'\t'+l))},
+  cmp(a){const x=read('cmp',a[0]||''),y=read('cmp',a[1]||'');if(x!==null&&y!==null&&x!==y)fail(a[0]+' '+a[1]+' differ')},
+  xargs(a,stdin){const [n,...r]=a.length?a:['echo'];if(!own(C,n)||['sudo','su','xargs'].includes(n))return fail('xargs: '+n+': cannot run');const all=[...r,...stdin.split(/\s+/).filter(Boolean)];return C[n](all,'','',all)},
+  type:a=>join(a.map(n=>own(S.alias,n)?n+' is aliased to '+S.alias[n]:own(C,n)?n+' is /usr/bin/'+n:n+': not found')),
+  whereis:a=>join(a.map(n=>n+':'+(own(C,n)?' /usr/bin/'+n:''))),
+  apropos:a=>join(Object.keys(HELP).filter(k=>(k+HELP[k]).includes(a[0]||'')).map(k=>k+' - '+HELP[k])),
+  whatis:a=>own(HELP,a[0]||'')?a[0]+' - '+HELP[a[0]]+'\n':fail((a[0]||'?')+': nothing appropriate'),
+  sleep:()=>fake('sleep: skipped the wait'),sync:()=>'',umask:()=>'0022\n',tty:()=>'/dev/pts/0\n',
+  reboot:()=>isRoot('reboot')?fake('System would reboot now'):undefined,
+  shutdown:()=>isRoot('shutdown')?fake('System would shut down now'):undefined,
+  chgrp(a,_,f){if(a.length<2)return fail('usage: sudo chgrp GROUP FILE');return C.chown([':'+a[0],...a.slice(1)],'',f)},
+  ln:(a)=>fail('ln: links are not simulated here'),
+});
+const _find=C.find;
+C.find=(a,stdin,f,raw)=>{
+  if(!raw.includes('-delete'))return _find(a,stdin,f,raw);
+  if(!raw.includes('-name'))return fail('find: add -name "PATTERN" before -delete');
+  const out=_find(a,stdin,f,raw.filter(x=>x!=='-delete'))||'';
+  for(const p of lines(out).reverse())C.rm([p],'','d',[p]);
+};
+Object.assign(HELP,{grep:'find lines with text (-i -v -n -c -r)',rm:'delete (-r folders, -f force, -v show)',apt:'install software (pretend)',ps:'list processes',unlink:'delete one file',shred:'wipe a file (-u deletes it)',deluser:'delete a user (--remove-home)',adduser:'add a user with a home folder',groupdel:'delete a group',delgroup:'delete a group',addgroup:'add a group',chgrp:'change the group of a file',getent:'list users or groups',who:'who is logged in',w:'who is doing what',users:'logged-in names',logname:'login name',last:'recent logins',
+'apt-get':'install software (pretend)',dpkg:'list installed packages (-l)',systemctl:'start, stop, enable services',service:'older way to manage services',journalctl:'read service logs',dmesg:'kernel messages',ufw:'firewall rules',curl:'fetch a page (localhost only)',wget:'download (no internet here)',ss:'show listening ports',netstat:'show listening ports',ifconfig:'network address (pretend)',ssh:'remote login (pretend)',scp:'copy to a server (pretend)','ssh-keygen':'make a login key (pretend)',dig:'DNS lookup (pretend)',nslookup:'DNS lookup (pretend)',traceroute:'network route (pretend)',hostnamectl:'system identity',timedatectl:'time settings',lsblk:'list disks (pretend)',lscpu:'processor info (pretend)',nproc:'number of processors',arch:'processor type',mount:'mounted disks (pretend)',top:'running processes',htop:'running processes',pgrep:'find a process ID',pidof:'ID of a program',pkill:'stop a process by name',killall:'stop a process by name',crontab:'scheduled jobs (saved, not run)',tar:'pack and unpack archives',alias:'make a shortcut',unalias:'remove a shortcut',export:'set a variable',unset:'remove a variable',printenv:'show a variable',printf:'formatted print',expr:'simple maths',yes:'repeat a word',true:'succeed',false:'fail',shuf:'shuffle lines',fold:'wrap long lines',paste:'join files side by side',comm:'compare sorted files',cmp:'check if files differ',xargs:'use input as arguments',type:'what a name is',whereis:'locate a command',apropos:'search help',whatis:'one-line help',sleep:'wait (skipped here)',sync:'flush to disk',umask:'default permissions',tty:'terminal name',reboot:'restart (pretend)',shutdown:'power off (pretend)',ln:'links (not simulated)'});
+server();
+
+// ---- tabs, library, guide, quick keys ----
+let armed=0;
+function confirm2(){const b=$('reset');if(Date.now()-armed<3000){b.textContent='Start over';armed=0;return true}armed=Date.now();b.textContent='Tap again to erase everything';setTimeout(()=>b.textContent='Start over',3000);return false}
+function tab(n){for(const k of ['term','lib','guide']){$('v-'+k).hidden=k!==n;$('t-'+k).setAttribute('aria-selected',k===n)}if(n==='lib')library();window.scrollTo(0,0)}
+for(const k of ['term','lib','guide'])$('t-'+k).onclick=()=>tab(k);
+function use(text){tab('term');if(editing)return;$('cmd').value=text;$('cmd').focus()}
+const REF=[["Files and folders", [["ls", ["-l\u0001long list", "-a\u0001include hidden", "-h\u0001readable sizes", "-R\u0001include subfolders", "-t\u0001newest first", "-S\u0001largest first", "-r\u0001reverse order", "-d\u0001the folder itself", "-i\u0001inode numbers", "-1\u0001one per line", "-F\u0001mark file types"]], ["cd", ["..\u0001up one level", "~\u0001home", "-\u0001previous folder", "/\u0001root folder"]], ["pwd", ["-P\u0001real path without links", "-L\u0001path with links"]], ["mkdir", ["photos\u0001make a folder", "-p a/b/c\u0001make parent folders too", "-v work\u0001report", "-m 700 private\u0001set permissions"]], ["rmdir", ["old\u0001delete empty folder", "-p a/b/c\u0001delete empty parents"]], ["touch", ["a.txt\u0001create or update a file", "-c a.txt\u0001do not create", "-d yesterday a.txt\u0001set a date", "-r ref.txt a.txt\u0001copy a timestamp"]], ["cp", ["a.txt b.txt\u0001copy a file", "-r src dest\u0001copy a folder", "-i\u0001ask before overwriting", "-u\u0001only newer files", "-v\u0001show progress", "-p\u0001keep permissions and times", "-a\u0001archive copy", "-n\u0001never overwrite"]], ["mv", ["a.txt b.txt\u0001rename", "a.txt docs/\u0001move", "-i\u0001ask before overwriting", "-n\u0001never overwrite", "-v\u0001show what moved", "-u\u0001only newer files"]], ["rm", ["a.txt\u0001delete a file", "-r folder\u0001delete folder and contents", "-f\u0001ignore missing and do not ask", "-i\u0001ask each time", "-v\u0001show what was deleted", "-d empty\u0001delete empty folder", "*.log\u0001delete all log files"]], ["unlink", ["a.txt\u0001delete one file"]], ["shred", ["-u secret.txt\u0001overwrite then delete", "-n 3 secret.txt\u0001overwrite three times", "-z secret.txt\u0001finish with zeros"]], ["ln", ["file link\u0001make a hard link", "-s target link\u0001make a symbolic link", "-sf target link\u0001replace a symbolic link"]], ["find", [". -name \"*.txt\"\u0001by name", ". -iname \"*.jpg\"\u0001ignore case", ". -type f\u0001files only", ". -type d\u0001folders only", ". -size +10M\u0001larger than 10 MB", ". -mtime -7\u0001changed in last 7 days", ". -empty empty\u0001items", ". -user ram\u0001owned by a user", ". -perm 644\u0001by permissions", ". -maxdepth 1\u0001do not go deep", ". -name \"*.tmp\" -delete delete\u0001matches", ". -type f -exec wc -l {} \\\u0001; run a command on each"]], ["locate", ["notes\u0001search the file index", "-i\u0001notes ignore case"]], ["updatedb", ["\u0001rebuild the file index"]], ["tree", ["-a\u0001include hidden", "-d\u0001folders only", "-L 2\u0001two levels", "-h\u0001show sizes", "-f\u0001full paths"]], ["stat", ["a.txt file\u0001details", "-c %s a.txt\u0001size only"]], ["file", ["a.txt\u0001detect type", "-i a.txt\u0001MIME type"]], ["du", ["-h\u0001readable sizes", "-s folder\u0001total only", "-a\u0001include files", "-c\u0001grand total", "-h --max-depth=1\u0001one level"]], ["realpath", ["a.txt\u0001full path"]], ["readlink", ["-f link\u0001follow a link to the end"]], ["basename", ["/a/b.txt\u0001name only", "/a/b.txt .txt\u0001drop the ending"]], ["dirname", ["/a/b.txt\u0001folder only"]], ["rsync", ["-av src/ dest/\u0001sync folders", "-avz src/ user@host:dest/\u0001compress over network", "-av --delete src/ dest/\u0001mirror exactly", "-av --dry-run src/ dest/\u0001preview only", "--progress big.iso /mnt/\u0001show progress"]], ["dd", ["if=a.img of=/dev/sdX bs=4M\u0001write an image, erasing the target"]]]], ["Reading and text", [["cat", ["a.txt\u0001show a file", "-n a.txt\u0001number lines", "-A a.txt\u0001show hidden characters", "a.txt b.txt > c.txt\u0001join files"]], ["tac", ["a.txt\u0001last line first"]], ["less", ["a.txt\u0001page through a file", "-N a.txt\u0001show line numbers", "-S a.txt\u0001do not wrap"]], ["more", ["a.txt\u0001page through a file"]], ["head", ["a.txt\u0001first 10 lines", "-n 3 a.txt\u0001first 3 lines", "-c 20 a.txt\u0001first 20 bytes", "-n -1 a.txt\u0001all but the last line"]], ["tail", ["a.txt\u0001last 10 lines", "-n 3 a.txt\u0001last 3 lines", "-f app.log\u0001follow new lines", "-F app.log\u0001follow across rotation", "-n +2 a.csv\u0001skip the header"]], ["grep", ["word a.txt\u0001find a word", "-i word a.txt\u0001ignore case", "-v word a.txt\u0001lines without it", "-n word a.txt\u0001line numbers", "-c word a.txt\u0001count matches", "-r word .\u0001search folders", "-w cat a.txt\u0001whole words only", "-l word *.txt\u0001file names only", "-E \"a|b\" a.txt\u0001extended patterns", "-o word a.txt\u0001only the match", "-A 2 error log\u0001two lines after", "-B 2 error log\u0001two lines before", "-C 2 error log\u0001two lines around", "-q word a.txt\u0001silent test", "-x yes a.txt\u0001whole line match", "-L word *.txt\u0001files without it", "-h word *.log\u0001hide file names", "--color=auto word a.txt\u0001highlight"]], ["sed", ["s/old/new/ a.txt\u0001replace first per line", "s/old/new/g a.txt\u0001replace all", "-i s/a/b/g a.txt\u0001edit the file itself", "-n 5p a.txt\u0001print line 5", "5d a.txt\u0001delete line 5", "/^$/d a.txt\u0001delete empty lines", "-n '/start/,/end/p' a.txt\u0001print a range", "'2i hi' a.txt\u0001insert before line 2", "'$d' a.txt\u0001delete last line", "'s/ *$//' a.txt\u0001trim trailing spaces"]], ["awk", ["'{print $1}' a.txt\u0001first column", "-F: '{print $1}' /etc/passwd\u0001split by colon", "'NR==1' a.txt\u0001first line", "'/err/' log\u0001matching lines", "'{s+=$1} END {print s}' nums\u0001add a column", "'{print NF}' a.txt\u0001fields per line", "-v n=5 'NR==n' a.txt\u0001pass a variable", "'END {print NR}' a.txt\u0001count lines", "'length>80' a.txt\u0001long lines"]], ["cut", ["-d , -f 1 a.csv\u0001first column", "-d : -f 1,3 /etc/passwd\u0001two columns", "-c 1-5 a.txt\u0001first five characters"]], ["tr", ["a-z A-Z\u0001uppercase", "-d 0-9\u0001delete digits", "-s \" \"\u0001squeeze repeated spaces"]], ["sort", ["a.txt\u0001alphabetical", "-r a.txt\u0001reverse", "-n nums\u0001numeric", "-u a.txt\u0001remove duplicates", "-k 2 a.txt\u0001by second column", "-h sizes\u0001by readable size", "-t , -k 3 a.csv\u0001custom separator", "-V versions\u0001version order", "-o a.txt a.txt\u0001sort in place", "-M months\u0001month order"]], ["uniq", ["a.txt\u0001remove adjacent repeats", "-c a.txt\u0001count repeats", "-d a.txt\u0001only repeated", "-u a.txt\u0001only unique"]], ["wc", ["a.txt\u0001lines words bytes", "-l a.txt\u0001lines", "-w a.txt\u0001words", "-c a.txt\u0001bytes", "-m a.txt\u0001characters"]], ["nl", ["a.txt\u0001number lines"]], ["rev", ["a.txt\u0001reverse characters"]], ["paste", ["a b\u0001side by side", "-d\u0001, a b comma separated", "-s a\u0001all on one line"]], ["join", ["a b\u0001merge on a shared column"]], ["comm", ["a b\u0001compare sorted files", "-12 a b\u0001only common lines"]], ["diff", ["a b\u0001show differences", "-u a b\u0001unified format", "-r dir1 dir2\u0001compare folders", "-i a b\u0001ignore case", "-w a b\u0001ignore spaces"]], ["cmp", ["a b\u0001first differing byte"]], ["patch", ["< fix.diff\u0001apply changes"]], ["split", ["-l 100 big\u0001part by lines", "-b 10M big\u0001part by size"]], ["fold", ["-w 40 a.txt\u0001wrap at 40 columns"]], ["column", ["-t a.txt\u0001align into a table", "-s , -t a.csv\u0001align a CSV"]], ["shuf", ["a.txt\u0001random order", "-n 1 a.txt\u0001one random line"]], ["seq", ["5\u0001count to 5", "2 8\u0001from 2 to 8", "0 5 20\u0001in steps of 5", "-w 8 10\u0001pad with zeros"]], ["echo", ["hello\u0001print text", "-n\u0001hello no newline", "$HOME\u0001show a variable", "text > f\u0001save to file", "text >> f\u0001add to file"]], ["printf", ["\"%s\\n\"\u0001hi formatted text", "\"%.2f\\n\" 3.14159\u0001two decimals"]], ["tee", ["out.txt\u0001save and show", "-a out.txt\u0001append"]], ["xargs", ["rm < list.txt\u0001delete listed files", "-n 1\u0001echo one at a time", "-I {}\u0001cp {} backup/ place each item"]], ["md5sum", ["file.iso\u0001MD5 checksum"]], ["sha256sum", ["file.iso\u0001SHA-256 checksum", "-c sums.txt\u0001verify checksums"]], ["base64", ["a.txt\u0001encode", "-d code.txt\u0001decode"]], ["strings", ["program\u0001readable text in a binary"]], ["xxd", ["a.txt\u0001hex view"]], ["od", ["-c a.txt\u0001show characters"]], ["jq", [". a.json\u0001pretty print JSON", ".name a.json\u0001read a field"]], ["iconv", ["-f latin1 -t utf-8 a.txt\u0001convert encoding"]], ["dos2unix", ["a.txt\u0001fix Windows line endings"]], ["find", [". -newer ref\u0001newer than a file", ". -not -name \"*.log\"\u0001everything else", "/var/log -type f -size +100M\u0001big logs", ". -mmin -10\u0001changed in 10 minutes"]]]], ["Editors", [["nano", ["a.txt\u0001edit", "+10 a.txt\u0001open at line 10", "-l a.txt\u0001line numbers", "-B a.txt\u0001keep a backup"]], ["vim", ["a.txt\u0001edit", "+10 a.txt\u0001open at line 10", "-R a.txt\u0001read only", "-d a b\u0001compare files"]]]], ["Users and permissions", [["whoami", ["\u0001your user name"]], ["id", ["\u0001your IDs and groups", "-u user\u0001number", "-nG\u0001group names", "ram\u0001another user"]], ["groups", ["ram\u0001groups of a user"]], ["who", ["\u0001logged-in users", "-b\u0001last boot time"]], ["w", ["\u0001users and what they run"]], ["last", ["\u0001login history", "-n 5\u0001last five", "reboot\u0001reboot history"]], ["sudo", ["command\u0001run as root", "-i\u0001root login shell", "-u ram\u0001whoami run as another user", "-l list\u0001your rights", "-k\u0001forget the password", "!!\u0001repeat last command as root"]], ["su", ["- ram\u0001switch user fully", "-\u0001become root"]], ["exit", ["\u0001leave the shell"]], ["passwd", ["\u0001change your password", "ram\u0001change another user's", "-l ram\u0001lock an account", "-u ram\u0001unlock", "-e ram\u0001force a change", "-S ram\u0001account status", "-d ram\u0001remove a password", "-x 90 ram\u0001maximum password age"]], ["useradd", ["-m ram add\u0001with home", "-s /bin/bash ram\u0001choose shell", "-G\u0001sudo ram add extra group", "-d /srv/ram ram\u0001custom home", "-e 2030-01-01 ram\u0001expiry date", "-r\u0001app system account"]], ["adduser", ["ram\u0001friendly user creation", "ram sudo\u0001add user to group"]], ["userdel", ["ram\u0001delete user", "-r ram\u0001delete user and home", "-f ram\u0001force deletion"]], ["deluser", ["ram delete\u0001user", "--remove-home ram\u0001also delete home", "ram sudo\u0001remove from group"]], ["usermod", ["-aG sudo ram\u0001add to group", "-L ram\u0001lock", "-U ram\u0001unlock", "-s /bin/sh ram\u0001change shell", "-l\u0001newname ram rename", "-d /new/home -m ram\u0001move home"]], ["groupadd", ["devs\u0001create group", "-g 1500 devs\u0001choose the number"]], ["groupdel", ["devs delete\u0001group"]], ["groupmod", ["-n newname devs\u0001rename group"]], ["gpasswd", ["-a ram devs\u0001add member", "-d ram devs remove\u0001member"]], ["getent", ["passwd\u0001list accounts", "group\u0001list groups"]], ["chage", ["-l ram\u0001password ageing", "-M 90 ram\u0001change every 90 days", "-d 0 ram\u0001change at next login"]], ["chmod", ["644 a.txt\u0001owner writes, others read", "600 key\u0001private file", "755 run.sh\u0001runnable by all", "700 dir\u0001private folder", "u+x run.sh\u0001add execute", "go-w a.txt\u0001remove write", "a+r a.txt\u0001everyone reads", "-R 755 site\u0001whole folder", "+t shared\u0001sticky bit", "g+s shared\u0001keep group"]], ["chown", ["ram a.txt\u0001change owner", "ram:devs a.txt\u0001owner and group", "-R www-data: site\u0001whole folder"]], ["chgrp", ["devs a.txt\u0001change group", "-R devs project\u0001whole folder"]], ["umask", ["\u0001show default mask", "027\u0001stricter new files"]], ["getfacl", ["a.txt\u0001show access lists"]], ["setfacl", ["-m u:ram:rw a.txt\u0001grant one user", "-x u:ram a.txt\u0001remove the entry", "-b a.txt\u0001clear all"]], ["lsattr", ["a.txt\u0001file attributes"]], ["chattr", ["+i a.txt\u0001make unchangeable", "-i a.txt\u0001undo"]], ["visudo", ["\u0001edit sudo rules safely"]], ["chfn", ["ram\u0001change user details"]], ["chsh", ["-s /bin/zsh\u0001change your shell"]], ["newgrp", ["devs\u0001switch active group"]], ["vipw", ["\u0001edit the user file safely"]], ["pwck", ["\u0001check user files"]], ["grpck", ["\u0001check group files"]], ["lastb", ["\u0001failed logins"]], ["faillock", ["--user ram\u0001failed login counts"]], ["openssl", ["rand -base64 16\u0001random password", "passwd -6\u0001hash a password", "req -x509 -newkey rsa:2048 -nodes -keyout k.pem -out c.pem\u0001self-signed certificate", "x509 -in c.pem -text\u0001read a certificate", "s_client -connect host:443\u0001test TLS"]], ["gpg", ["--gen-key\u0001make a key", "-c a.txt\u0001encrypt with a password", "a.txt.gpg\u0001decrypt", "--verify f.sig f\u0001check a signature", "--list-keys\u0001show keys"]], ["fail2ban-client", ["status\u0001banned address report", "set sshd unbanip 1.2.3.4\u0001unban an address"]], ["sestatus", ["\u0001SELinux state"]], ["getenforce", ["\u0001SELinux mode"]], ["aa-status", ["\u0001AppArmor state"]]]], ["Processes", [["ps", ["aux\u0001all processes", "-ef\u0001full format", "-u ram\u0001one user", "--sort=-%mem\u0001by memory"]], ["top", ["\u0001live view", "-u ram\u0001one user"]], ["htop", ["\u0001friendlier live view"]], ["kill", ["1234\u0001ask to stop", "-9 1234\u0001force stop", "-l list\u0001signals", "-HUP 1234\u0001reload", "-STOP 1234\u0001pause", "-CONT 1234\u0001resume"]], ["pkill", ["firefox\u0001stop by name", "-u ram\u0001stop a user's processes", "-f script.py\u0001match the command line"]], ["killall", ["nginx\u0001stop all by name"]], ["pgrep", ["ssh\u0001find IDs", "-a ssh\u0001show command lines"]], ["pidof", ["sshd\u0001ID of a program"]], ["jobs", ["\u0001background jobs"]], ["bg", ["%1\u0001continue in background"]], ["fg", ["%1\u0001bring to front"]], ["nohup", ["./run.sh\u0001& keep running after logout"]], ["nice", ["-n 10 ./job start\u0001with low priority"]], ["renice", ["5 -p 1234\u0001change priority"]], ["timeout", ["10 ping host\u0001stop after 10 seconds"]], ["watch", ["-n 2\u0001df -h repeat every 2 seconds"]], ["lsof", ["-i :80\u0001who uses a port", "-u ram\u0001files a user has open", "+D /var/log\u0001open files in a folder"]], ["strace", ["ls\u0001trace system calls", "-p 1234\u0001attach to a process"]], ["time", ["ls\u0001measure run time"]], ["sleep", ["5\u0001wait 5 seconds"]]]], ["Services and logs", [["systemctl", ["status nginx\u0001service state", "start nginx\u0001start", "stop nginx\u0001stop", "restart nginx\u0001restart", "reload nginx\u0001reload settings", "enable nginx\u0001start at boot", "disable nginx\u0001not at boot", "enable --now nginx\u0001enable and start", "is-active nginx\u0001running or not", "is-enabled nginx\u0001boot setting", "list-units --type=service\u0001loaded services", "--failed\u0001failed units", "daemon-reload\u0001re-read unit files", "mask nginx\u0001block starting", "unmask nginx\u0001unblock", "cat nginx\u0001show the unit file", "reboot\u0001restart the machine", "poweroff\u0001power off", "suspend\u0001sleep", "get-default\u0001boot target", "set-default multi-user.target\u0001boot without desktop", "list-timers\u0001scheduled timers", "show nginx\u0001all properties", "edit nginx\u0001override settings", "kill nginx\u0001signal a service"]], ["service", ["nginx status\u0001state", "nginx restart\u0001restart", "--status-all all\u0001services"]], ["journalctl", ["-u nginx\u0001one service", "-f\u0001follow live", "-n 50\u0001last 50 lines", "-b\u0001since this boot", "-p\u0001err errors only", "--since \"1 hour ago\"\u0001recent entries", "--disk-usage\u0001log size", "--vacuum-time=7d\u0001delete old logs"]], ["dmesg", ["-T\u0001readable times", "--level=err\u0001errors only"]], ["crontab", ["-l list\u0001jobs", "-e\u0001edit jobs", "-r delete all\u0001jobs", "-u ram -l\u0001another user's jobs"]], ["at", ["now + 5 minutes\u0001run once later"]], ["atq", ["\u0001pending at jobs"]], ["atrm", ["2\u0001delete an at job"]], ["logrotate", ["-d /etc/logrotate.conf\u0001test log rotation"]], ["systemd-analyze", ["\u0001boot time", "blame\u0001slowest boot services"]], ["loginctl", ["list-sessions\u0001logged-in sessions", "terminate-user ram\u0001log a user out"]], ["logger", ["\"hello\"\u0001write to the system log"]]]], ["Packages", [["apt", ["update\u0001refresh package lists", "upgrade\u0001install updates", "install nginx\u0001install", "remove nginx\u0001remove", "purge nginx\u0001remove with settings", "autoremove\u0001remove unused", "search nginx\u0001search", "show nginx\u0001details", "list --installed\u0001installed packages", "list --upgradable\u0001updates available", "full-upgrade\u0001upgrade and remove if needed", "clean\u0001empty the download cache", "reinstall nginx\u0001install again", "download nginx\u0001fetch without installing", "edit-sources\u0001edit repositories"]], ["apt-get", ["install -y curl\u0001install without asking", "clean\u0001clear the cache", "dist-upgrade upgrade\u0001with dependency changes"]], ["apt-cache", ["policy nginx\u0001versions available", "depends nginx\u0001dependencies"]], ["dpkg", ["-l\u0001installed packages", "-i pkg.deb\u0001install a file", "-r name\u0001remove", "-L name\u0001files in a package", "-S /bin/ls\u0001which package owns a file", "--configure -a\u0001finish broken installs"]], ["snap", ["list\u0001installed snaps", "install\u0001code install", "remove\u0001code remove", "refresh\u0001update"]], ["dnf", ["install nginx\u0001install on Fedora or RHEL", "remove nginx\u0001remove", "update\u0001update all", "search nginx\u0001search", "list\u0001installed installed packages", "remove --noautoremove x\u0001remove only that", "info nginx\u0001details", "clean all\u0001clear cache", "history\u0001past transactions", "provides /bin/ls\u0001find owning package"]], ["pacman", ["-S nginx install\u0001on Arch", "-R nginx\u0001remove", "-Syu update\u0001all", "-Ss nginx\u0001search", "-Q\u0001installed"]], ["zypper", ["install nginx\u0001install on openSUSE", "refresh\u0001refresh lists"]], ["flatpak", ["list\u0001installed apps", "install flathub org.gimp.GIMP\u0001install an app"]], ["pip", ["install requests\u0001install a Python package", "list\u0001installed", "uninstall requests\u0001remove"]], ["npm", ["install express\u0001install a Node package", "list\u0001packages", "uninstall express\u0001remove"]], ["apt-mark", ["hold nginx\u0001stop upgrades", "unhold nginx\u0001allow upgrades", "showhold\u0001held packages"]], ["add-apt-repository", ["ppa:name/ppa\u0001add a PPA"]], ["rpm", ["-qa\u0001installed packages", "-qi bash\u0001package info", "-ql bash\u0001package files", "-ivh pkg.rpm\u0001install a file"]], ["apk", ["add nginx\u0001install on Alpine", "del nginx\u0001remove", "update\u0001refresh lists"]], ["make", ["\u0001build a project", "install\u0001install it", "clean\u0001delete build output"]], ["gcc", ["a.c -o a\u0001compile C"]], ["python3", ["a.py\u0001run a script", "-m venv env\u0001virtual environment", "-m http.server\u0001quick web server"]], ["node", ["a.js\u0001run JavaScript"]]]], ["Network", [["ip", ["a\u0001addresses", "r\u0001routes", "link show\u0001interfaces", "neigh\u0001nearby devices", "link\u0001set eth0 up enable an interface", "addr add 192.168.1.50/24\u0001dev eth0 add an address", "-s link\u0001traffic counters", "link set eth0 down\u0001disable an interface", "route add default via 192.168.1.1\u0001set gateway", "addr del 192.168.1.50/24 dev eth0\u0001remove an address"]], ["ping", ["example.com\u0001test reachability", "-c 4 example.com\u0001four packets"]], ["traceroute", ["example.com\u0001path to a host"]], ["tracepath", ["example.com path\u0001without root"]], ["mtr", ["example.com\u0001live route test"]], ["ss", ["-tuln\u0001listening ports", "-tp\u0001connections with programs", "-s\u0001summary"]], ["netstat", ["-tuln\u0001listening ports", "-r\u0001routing table"]], ["curl", ["http://site\u0001fetch a page", "-I http://site\u0001headers only", "-O http://site/f.zip\u0001save with same name", "-o out http://site\u0001save as", "-L http://site\u0001follow redirects", "-X POST -d a=1 http://site\u0001send data", "-v http://site show\u0001details", "-s URL\u0001quiet mode", "-u user URL\u0001with a password prompt", "-H \"Accept: application/json\" URL\u0001send a header", "-f URL\u0001fail on server errors", "-w \"%{http_code}\" URL\u0001print status code", "-k URL\u0001skip certificate check, unsafe"]], ["wget", ["http://site/f.zip\u0001download", "-c URL\u0001resume", "-r URL\u0001download recursively", "-q URL\u0001quiet", "-O out URL\u0001save as", "-b URL\u0001download in background", "--spider URL\u0001check a link", "-i list.txt\u0001download a list"]], ["ssh", ["user@host\u0001log in", "-p 2222 user@host\u0001other port", "-i key.pem user@host\u0001use a key", "user@host uptime\u0001run one command", "-L 8080:localhost:80 user@host\u0001forward a port", "-v user@host\u0001debug a login", "-J jump user@host\u0001go through a jump host", "-N -f -L 5432:db:5432 host\u0001background tunnel", "-D 1080 host\u0001SOCKS proxy", "-X user@host\u0001forward graphics"]], ["ssh-keygen", ["-t ed25519\u0001make a key", "-R host\u0001forget a host key"]], ["ssh-copy-id", ["user@host install\u0001your key"]], ["scp", ["a.txt user@host:/tmp\u0001upload", "user@host:/tmp/a.txt .\u0001download", "-r dir user@host:\u0001copy a folder"]], ["sftp", ["user@host\u0001file transfer session"]], ["ftp", ["host\u0001old file transfer"]], ["dig", ["example.com\u0001DNS records", "+short example.com\u0001address only", "example.com\u0001MX mail servers", "-x 8.8.8.8\u0001reverse lookup"]], ["nslookup", ["example.com\u0001DNS lookup"]], ["host", ["example.com\u0001simple DNS lookup"]], ["whois", ["example.com\u0001domain owner record"]], ["nc", ["-zv host 22\u0001test a port", "-l 1234\u0001listen on a port"]], ["nmcli", ["device status\u0001network devices", "connection show\u0001saved connections", "device wifi list\u0001nearby Wi-Fi"]], ["ufw", ["status\u0001firewall state", "enable\u0001turn on", "disable\u0001turn off", "allow 22\u0001open SSH", "allow 80/tcp\u0001open web", "deny 23\u0001block a port", "delete allow 80\u0001remove a rule", "status numbered\u0001numbered rules", "reset\u0001clear all rules"]], ["iptables", ["-L list\u0001rules", "-L -n -v\u0001detailed list"]], ["nft", ["list ruleset\u0001show rules"]], ["firewall-cmd", ["--list-all\u0001RHEL firewall state", "--add-port=80/tcp --permanent\u0001open a port", "--reload apply\u0001changes"]], ["tcpdump", ["-i eth0\u0001capture packets", "port 80\u0001only web traffic"]], ["hostname", ["\u0001machine name", "-I\u0001IP addresses"]], ["hostnamectl", ["set-hostname web1\u0001rename the machine"]], ["ethtool", ["eth0\u0001link speed"]], ["nmap", ["-sn 192.168.1.0/24\u0001find devices on your own network", "-p 22,80 localhost\u0001check your ports"]], ["resolvectl", ["status\u0001DNS settings", "flush-caches\u0001clear DNS cache"]], ["arp", ["-a\u0001neighbour table"]], ["route", ["-n\u0001routing table"]], ["iperf3", ["-s\u0001speed test server", "-c host\u0001speed test client"]], ["netplan", ["apply\u0001apply network settings", "try\u0001apply with rollback"]], ["iw", ["dev\u0001wireless interfaces"]], ["rfkill", ["list\u0001blocked radios"]]]], ["Disks and storage", [["df", ["-h\u0001free space", "-i\u0001inode use", "-T\u0001filesystem types"]], ["lsblk", ["\u0001list disks", "-f\u0001filesystems and labels"]], ["blkid", ["\u0001disk identifiers"]], ["fdisk", ["-l list\u0001partitions", "/dev/sdX\u0001edit partitions, risky"]], ["parted", ["-l list\u0001partitions"]], ["mkfs.ext4", ["/dev/sdX1\u0001format, erases data"]], ["mkswap", ["/swapfile\u0001prepare swap"]], ["swapon", ["--show\u0001active swap", "/swapfile\u0001enable swap"]], ["swapoff", ["/swapfile disable\u0001swap"]], ["mount", ["\u0001show mounts", "/dev/sdb1 /mnt\u0001attach a disk", "-a\u0001mount all in fstab"]], ["umount", ["/mnt\u0001detach a disk"]], ["fsck", ["/dev/sdX1\u0001check an unmounted disk"]], ["pvcreate", ["/dev/sdb\u0001LVM physical volume"]], ["vgcreate", ["data /dev/sdb\u0001LVM volume group"]], ["lvcreate", ["-L 10G -n logs data\u0001LVM volume"]], ["lvextend", ["-r -L +5G /dev/data/logs\u0001grow a volume"]], ["smartctl", ["-a /dev/sda\u0001disk health"]], ["ncdu", ["/var\u0001browse disk use"]], ["dd", ["if=/dev/zero of=swapfile bs=1M count=1024\u0001make a swap file"]], ["fallocate", ["-l 1G swapfile\u0001create a large file"]], ["truncate", ["-s 0 app.log\u0001empty a file", "-s 10M f\u0001set file size"]], ["e2label", ["/dev/sdX1 data\u0001label a disk"]], ["resize2fs", ["/dev/sdX1\u0001grow a filesystem"]], ["tune2fs", ["-l /dev/sdX1\u0001filesystem settings"]], ["findmnt", ["\u0001mounted tree"]], ["pvs", ["\u0001LVM physical volumes"]], ["vgs", ["\u0001LVM volume groups"]], ["lvs", ["\u0001LVM logical volumes"]], ["mdadm", ["--detail /dev/md0\u0001RAID status"]], ["exportfs", ["-v\u0001NFS shares"]], ["smbclient", ["-L host\u0001list Windows shares"]], ["hdparm", ["-t /dev/sda\u0001read speed test"]], ["sync", ["\u0001flush data to disk"]]]], ["Archives", [["tar", ["-cvf a.tar dir\u0001create", "-xvf a.tar\u0001extract", "-tf a.tar\u0001list", "-czf a.tar.gz dir\u0001create gzip", "-xzf a.tar.gz\u0001extract gzip", "-cjf a.tar.bz2 dir\u0001create bzip2", "-cJf a.tar.xz dir\u0001create xz", "-xzf a.tar.gz -C /tmp\u0001extract elsewhere", "--exclude=*.log -czf a.tgz dir\u0001skip files"]], ["gzip", ["a.txt\u0001compress", "-d a.gz\u0001decompress", "-k a.txt\u0001keep original", "-9 a.txt\u0001smallest"]], ["gunzip", ["a.gz\u0001decompress"]], ["zcat", ["a.gz\u0001read compressed text"]], ["zip", ["-r a.zip dir\u0001compress a folder", "-e a.zip\u0001f add a password"]], ["unzip", ["a.zip\u0001extract", "-l a.zip\u0001list", "a.zip -d\u0001out extract into a folder"]], ["bzip2", ["a.txt\u0001compress"]], ["xz", ["a.txt\u0001compress"]], ["7z", ["x a.7z\u0001extract", "a a.7z dir\u0001create"]]]], ["System information", [["uname", ["-a\u0001everything", "-r\u0001kernel version", "-m\u0001machine type", "-s\u0001kernel name", "-n\u0001machine name", "-v\u0001build information"]], ["uptime", ["\u0001running time", "-p\u0001readable form", "-s\u0001started since"]], ["free", ["-h\u0001memory use", "-s 5\u0001repeat every 5 seconds", "-m\u0001in megabytes", "-t\u0001with totals"]], ["vmstat", ["2\u0001memory and CPU every 2 seconds"]], ["iostat", ["2\u0001disk activity"]], ["sar", ["-u 1 3\u0001CPU history"]], ["lscpu", ["\u0001processor details"]], ["lsmem", ["\u0001memory blocks"]], ["lspci", ["\u0001PCI devices", "-k\u0001drivers in use"]], ["lsusb", ["\u0001USB devices"]], ["lsmod", ["\u0001loaded kernel modules"]], ["modprobe", ["name\u0001load a module", "-r name\u0001unload"]], ["modinfo", ["name\u0001module details"]], ["sysctl", ["-a\u0001kernel settings", "-w net.ipv4.ip_forward=1\u0001change a setting"]], ["nproc", ["\u0001processor count"]], ["arch", ["\u0001architecture"]], ["dmidecode", ["-t\u0001memory hardware details"]], ["lsb_release", ["-a\u0001distribution version"]], ["date", ["\u0001date and time", "+%F\u0001year-month-day", "+%T\u0001time", "-u\u0001UTC", "-d\u0001tomorrow another date", "+%s\u0001seconds since 1970", "-r a.txt\u0001file change time"]], ["cal", ["\u0001this month", "2027\u0001a whole year"]], ["timedatectl", ["set-timezone Asia/Kathmandu\u0001change time zone", "list-timezones all\u0001zones"]], ["reboot", ["\u0001restart"]], ["shutdown", ["-h\u0001now power off", "-r +5\u0001restart in 5 minutes", "-c\u0001cancel"]], ["poweroff", ["\u0001power off"]], ["ps", ["-ef --forest\u0001process tree", "-o pid,cmd\u0001choose columns", "-eo pid,%cpu --sort=-%cpu\u0001busiest first"]], ["pstree", ["-p\u0001process tree with IDs"]], ["who", ["-u\u0001with idle time"]], ["hwclock", ["--show\u0001hardware clock"]], ["locale", ["\u0001language settings"]], ["localectl", ["set-keymap us\u0001keyboard layout"]], ["dmesg", ["-w\u0001follow kernel messages", "-H\u0001readable output"]], ["cat", ["/proc/cpuinfo\u0001processor", "/proc/meminfo\u0001memory", "/etc/os-release\u0001distribution", "/etc/passwd\u0001user list", "/etc/group\u0001group list", "/etc/fstab\u0001disks mounted at boot", "/etc/hosts\u0001local name list", "/etc/resolv.conf\u0001DNS servers", "/var/log/auth.log\u0001login log"]]]], ["Shell", [["man", ["ls\u0001manual", "-k copy search\u0001manuals"]], ["help", ["cd\u0001help for shell builtins"]], ["info", ["ls\u0001detailed manual"]], ["whatis", ["ls one-line\u0001summary"]], ["apropos", ["password\u0001search manuals"]], ["which", ["ls path\u0001of a command"]], ["whereis", ["ls program\u0001and manual locations"]], ["type", ["ls\u0001builtin, alias or program"]], ["history", ["\u0001past commands", "-c\u0001clear it", "!5\u0001run entry 5", "10\u0001last ten", "-d 5\u0001delete entry 5"]], ["alias", ["\u0001list shortcuts", "ll='ls -la'\u0001make one"]], ["unalias", ["ll remove\u0001one"]], ["export", ["NAME=value\u0001set a variable"]], ["env", ["\u0001all variables"]], ["printenv", ["HOME\u0001one variable"]], ["unset", ["NAME\u0001remove a variable"]], ["source", ["~/.bashrc reload\u0001settings", "env/bin/activate\u0001enter a Python environment"]], ["bash", ["script.sh\u0001run a script", "-x script.sh\u0001trace each line", "-n script.sh\u0001check syntax", "--version\u0001shell version"]], ["sh", ["script.sh\u0001run with sh"]], ["read", ["name\u0001input inside scripts"]], ["test", ["-f a.txt\u0001does the file exist", "-d dir\u0001is it a folder"]], ["expr", ["6 + 2\u0001maths"]], ["bc", ["-l\u0001calculator with decimals"]], ["true", ["\u0001always succeeds"]], ["false", ["\u0001always fails"]], ["clear", ["\u0001clear the screen"]], ["reset", ["\u0001repair a garbled terminal"]], ["tmux", ["new -s work new\u0001session", "attach -t work\u0001return to it", "ls\u0001list sessions"]], ["screen", ["-S work new\u0001session", "-r work\u0001return to it"]], ["set", ["-e\u0001stop on errors", "-u\u0001fail on unset variables", "-x\u0001trace commands", "-o pipefail\u0001catch pipe errors"]], ["trap", ["'echo bye' EXIT\u0001run on exit"]], ["wait", ["\u0001wait for background jobs"]], ["exec", ["bash\u0001replace the shell"]], ["ulimit", ["-a\u0001resource limits", "-n 4096\u0001more open files"]], ["stty", ["sane\u0001fix the terminal"]], ["chsh", ["-l\u0001list shells"]], ["ssh-agent", ["bash\u0001start a key agent"]], ["ssh-add", ["~/.ssh/id_ed25519\u0001load a key"]]]], ["Git", [["git", ["init new\u0001repository", "clone URL\u0001copy a repository", "status\u0001what changed", "add .\u0001stage all", "commit -m \"msg\"\u0001save a snapshot", "commit --amend\u0001edit the last commit", "log --oneline\u0001short history", "diff\u0001unstaged changes", "diff --staged\u0001staged changes", "branch\u0001list branches", "branch -d name\u0001delete a branch", "switch -c\u0001feature new branch", "switch\u0001main change branch", "merge\u0001feature combine branches", "rebase main\u0001replay commits", "pull\u0001get updates", "push -u\u0001origin main upload", "fetch\u0001download only", "remote -v\u0001remote addresses", "stash\u0001shelve changes", "stash pop\u0001bring them back", "restore a.txt\u0001discard changes", "restore --staged a.txt\u0001unstage", "reset --soft HEAD~1\u0001undo commit, keep changes", "revert\u0001HEAD undo with a new commit", "tag v1.0\u0001mark a release", "blame a.txt\u0001who changed each line", "rm a.txt\u0001delete a tracked file", "mv a b\u0001rename a tracked file", "config --global user.name \"Ram\"\u0001set your name", "config --global user.email r@x.com\u0001set your email", "config --list\u0001show settings", "log --graph --all\u0001draw branch history", "log -p\u0001history with changes", "log -n 5\u0001last five commits", "show HEAD\u0001details of last commit", "branch -a\u0001all branches", "branch -m new\u0001rename branch", "push origin --delete old\u0001delete a remote branch", "push --tags\u0001upload tags", "pull --rebase\u0001update without merge commit", "cherry-pick abc123\u0001copy one commit", "reflog\u0001recover lost commits", "clean -n\u0001preview untracked deletion", "clean -fd\u0001delete untracked files", "bisect start\u0001hunt for a bad commit", "reset --hard HEAD\u0001discard all changes", "remote add origin URL\u0001connect a remote", "worktree add ../fix main\u0001second working folder"]]]], ["Containers and servers", [["docker", ["ps\u0001running containers", "ps -a all\u0001containers", "images\u0001local images", "pull nginx\u0001download an image", "run -d -p 80:80 nginx\u0001run a web server", "stop NAME\u0001stop", "start NAME\u0001start", "rm NAME\u0001delete a container", "rmi IMAGE\u0001delete an image", "logs -f NAME\u0001follow logs", "exec -it NAME bash\u0001open a shell", "build -t\u0001app . build an image", "system prune\u0001delete unused data", "inspect NAME\u0001details", "stats\u0001live usage", "volume ls\u0001volumes", "network ls\u0001networks", "cp NAME:/a.txt .\u0001copy from a container", "top NAME\u0001processes inside", "restart NAME\u0001restart", "pause NAME\u0001freeze", "unpause NAME\u0001resume", "kill NAME\u0001force stop", "container prune\u0001delete stopped containers", "image prune -a\u0001delete unused images", "volume rm data\u0001delete a volume", "network create web\u0001new network", "login\u0001sign in to a registry", "push me/app\u0001upload an image", "tag app me/app:v1\u0001name an image", "save -o app.tar app\u0001export an image", "load -i app.tar\u0001import an image"]], ["docker compose", ["up -d\u0001start services", "down\u0001stop and remove", "logs -f\u0001follow logs", "ps\u0001list", "pull update\u0001images"]], ["kubectl", ["get pods\u0001list pods", "get svc\u0001services", "describe pod NAME\u0001details", "logs NAME\u0001pod logs", "apply -f app.yaml\u0001create or update", "delete pod NAME\u0001delete", "exec -it NAME -- sh\u0001open a shell", "get nodes\u0001cluster machines", "get all\u0001common resources", "get ns\u0001namespaces", "create ns test\u0001new namespace", "scale deploy web --replicas=3\u0001run three copies", "rollout status deploy/web\u0001watch a rollout", "rollout undo deploy/web\u0001go back a version", "set image deploy/web web=nginx:1.27\u0001change the image", "port-forward svc/web 8080:80\u0001reach a service locally", "top pods\u0001pod resource use", "config get-contexts\u0001list clusters", "get events\u0001recent events", "delete -f app.yaml\u0001remove what a file made"]], ["nginx", ["-t\u0001test the configuration", "-s reload\u0001reload", "-v\u0001version"]], ["apachectl", ["configtest\u0001test the configuration", "graceful\u0001gentle restart"]], ["a2ensite", ["mysite enable\u0001an Apache site"]], ["a2dissite", ["mysite disable\u0001an Apache site"]], ["a2enmod", ["rewrite\u0001enable a module"]], ["certbot", ["--nginx get\u0001an HTTPS certificate", "renew --dry-run\u0001test renewal"]], ["mysql", ["-u\u0001root -p open the database shell"]], ["mysqldump", ["-u\u0001root -p db > db.sql back up a database"]], ["psql", ["-U\u0001postgres open the database shell"]], ["pg_dump", ["db > db.sql\u0001back up a database"]], ["redis-cli", ["ping\u0001check the server"]], ["ansible", ["all -m ping\u0001check all servers"]], ["ansible-playbook", ["site.yml\u0001run a playbook"]], ["terraform", ["init\u0001prepare a project", "plan\u0001preview changes", "apply\u0001make the changes", "destroy\u0001delete everything it made", "fmt\u0001tidy files", "validate\u0001check syntax"]], ["vagrant", ["up\u0001start a virtual machine", "ssh\u0001log into it", "halt\u0001stop it", "destroy\u0001delete it"]], ["virsh", ["list --all\u0001virtual machines", "start vm1\u0001start one", "shutdown vm1\u0001stop one"]], ["podman", ["ps\u0001running containers", "run -d nginx\u0001run without a daemon"]]]], ["Practice on this site", [["adduser", ["sita\u0001add a user with home", "sita sudo\u0001give sudo rights"]], ["deluser", ["sita sudo\u0001take away sudo", "--remove-home sita\u0001delete user and home"]], ["groupadd", ["interns\u0001make a group"]], ["groupdel", ["interns\u0001delete that group"]], ["getent", ["passwd student\u0001one account", "group sudo\u0001who has sudo"]], ["rm", ["-rf practice\u0001delete a folder completely", "-v *.txt\u0001delete matching files, listing each", "-i notes.txt\u0001delete a file"]], ["rmdir", ["practice\u0001delete an empty folder"]], ["touch", ["a.log b.log\u0001make two log files"]], ["ls", ["*.txt\u0001list matching files", "-l\u0001see permissions", "-a\u0001show hidden files", "/var/log\u0001see log files"]], ["apt", ["install nginx\u0001install a web server"]], ["systemctl", ["status ssh\u0001check the SSH service", "start nginx\u0001start the web server", "stop nginx\u0001stop the web server", "enable nginx\u0001start at boot", "status cron\u0001check the scheduler", "list-units\u0001list services"]], ["curl", ["localhost\u0001view your web page"]], ["ufw", ["allow 80\u0001open the web port", "deny 23\u0001block a port"]], ["ss", ["-tuln\u0001see listening ports"]], ["journalctl", ["-u nginx\u0001read the web server log", "-n 5\u0001last five entries"]], ["tar", ["-czf b.tar.gz Documents\u0001back up Documents", "-tzf b.tar.gz\u0001look inside", "-xzf b.tar.gz\u0001restore"]], ["ps", ["aux\u0001list processes"]], ["kill", ["2048\u0001stop the sleep process"]], ["alias", ["ll='ls -la'\u0001make a shortcut"]], ["export", ["NAME=Ram\u0001set a variable"]], ["echo", ["$USER\u0001show your user name", "hello > a.txt\u0001write a file", "more >> a.txt\u0001add a line"]], ["grep", ["-rn error /var/log\u0001search logs", "-v apple Documents/fruits.txt\u0001all other lines"]], ["head", ["-n 2 Documents/fruits.txt\u0001first two lines"]], ["sort", ["-r Documents/fruits.txt\u0001reverse order"]], ["wc", ["-l Documents/fruits.txt\u0001count lines"]], ["find", [". -name \"*.log\" -delete\u0001delete log files"]], ["chmod", ["600 a.txt\u0001private file", "u+x hi.sh\u0001make runnable"]], ["chown", ["root a.txt\u0001try without sudo"]], ["sudo", ["useradd -m hari\u0001add a user as root", "userdel -r hari\u0001delete a user as root", "groupadd devs\u0001add a group", "groupdel devs\u0001delete a group", "apt update\u0001refresh package lists", "systemctl restart nginx\u0001restart a service", "ufw enable\u0001turn the firewall on", "ufw status\u0001firewall rules", "rm /etc/hostname\u0001delete a system file", "su\u0001open a root shell"]], ["cd", ["/\u0001go to the top folder", "~\u0001go home", "..\u0001go up one folder"]], ["mkdir", ["-p lab/a/b\u0001make nested folders"]], ["cp", ["-r Documents backup\u0001copy a folder"]], ["mv", ["backup old-backup\u0001rename a folder"]], ["tree", ["~\u0001draw your home folder"]], ["du", ["Documents\u0001folder size"]], ["stat", ["welcome.txt\u0001details of a file"]], ["tr", ["a-z A-Z\u0001uppercase piped text"]], ["seq", ["10\u0001count to ten"]], ["man", ["rm\u0001help for rm"]], ["apropos", ["delete\u0001find commands about deleting"]], ["su", ["\u0001become root"]]]]];
+const ENTRIES=[];
+const NEEDSROOT=/^(useradd|userdel|adduser|deluser|usermod|groupadd|groupdel|chown|chgrp|apt|apt-get|ufw|reboot|shutdown)\b|^systemctl (start|stop|restart|reload|enable|disable|daemon-reload)\b|^service \S+ (start|stop|restart)/;
+// options the simulator really acts on; other options make an entry reference-only
+const FLAGS={ls:'lad',pwd:'PL',mkdir:'p',cp:'rR',rm:'rRfvd',grep:'ivncrR',head:'n0123456789',tail:'n0123456789',sort:'rn',wc:'lwc',cut:'df',tr:'d',chmod:'R',chown:'R',chgrp:'R',useradd:'m',userdel:'r',usermod:'aG',uname:'a',ss:'tuln',netstat:'tuln',crontab:'lr',shred:'u',dpkg:'l'};
+const ONLY={apt:/^(install|update|upgrade|remove|purge|autoremove|list|search)\b/,'apt-get':/^(install|update|upgrade|remove|purge|autoremove)\b/,systemctl:/^((status|start|stop|restart|reload|enable|disable|is-active|is-enabled) \w+$|list-units$|daemon-reload$)/,service:/^(\w+ (status|start|stop|restart)|--status-all)$/,curl:/^localhost$/,sed:/^s\//,cd:/^[^-]|^$/,crontab:/^-[lr]$/,journalctl:/^(-u \w+|-n \d+)$/,sudo:/^(su$|(useradd|userdel|groupadd|groupdel|apt|systemctl|ufw|rm) )/,find:/^\. (-name "[^"]+"( -delete)?)$/,kill:/^(-9 )?\d+$/,bash:/^[^-]/};
+function works(name,args){
+  if(/-n -1|1,3|\+t |g\+s|^reset$/.test(args)||name==='help'&&args)return false;
+  if(name!=='sudo'&&!own(C,name))return false;
+  if(['wget','ln'].includes(name))return false;
+  if(ONLY[name])return ONLY[name].test(args);
+  if(['tar','find','echo','printf','alias','export','ufw','apt','seq','expr','yes','man','apropos'].includes(name))return !/--exclude| -C |cjf|cJf/.test(args);
+  return args.split(' ').filter(w=>w[0]==='-'&&w.length>1).every(w=>w==='--remove-home'||[...w.slice(1)].every(c=>(FLAGS[name]||'').includes(c)));
+}
+for(const [group,cmds] of REF)for(const [name,list] of cmds)for(const e of list){
+    const [args,desc]=e.split('\u0001');
+  let cmd=(name+' '+args).trim();
+  if(NEEDSROOT.test(cmd))cmd='sudo '+cmd;
+  ENTRIES.push({group,name,cmd,desc,runs:works(name,args)});
+}
+let shown=60;
+function library(){
+  const q=$('q').value.trim().toLowerCase(),g=$('cat').value,only=$('runs').checked;
+  const hits=ENTRIES.filter(e=>(!g||e.group===g)&&(!only||e.runs)&&(!q||(e.cmd+' '+e.desc).toLowerCase().includes(q)));
+  $('count').textContent=hits.length+' of '+ENTRIES.length+' examples';
+  $('list').textContent='';
+  for(const e of hits.slice(0,shown)){
+    const b=document.createElement('button');b.className='card';
+    const c=document.createElement('code'),d=document.createElement('span'),t=document.createElement('small');
+    c.textContent=e.cmd;d.textContent=e.desc;t.textContent=e.runs?'Try it':'Reference only';t.className=e.runs?'yes':'no';
+    b.append(c,d,t);b.disabled=!e.runs;if(e.runs)b.onclick=()=>use(e.cmd);$('list').append(b);
+  }
+  $('more').hidden=hits.length<=shown;
+}
+for(const [g] of REF){const o=document.createElement('option');o.textContent=g;$('cat').append(o)}
+$('q').oninput=$('cat').onchange=$('runs').onchange=()=>{shown=60;library()};
+$('more').onclick=()=>{shown+=120;library()};
+document.querySelectorAll('[data-run]').forEach(b=>b.onclick=()=>use(b.dataset.run));
+function complete(){
+  const v=$('cmd').value,m=v.match(/[^\s]*$/)[0],first=!v.slice(0,v.length-m.length).trim()||/(sudo|\||&&|;)\s*$/.test(v.slice(0,v.length-m.length));
+  let c;
+  if(first&&!m.includes('/'))c=Object.keys(C).concat('sudo').filter(n=>n.startsWith(m)).map(n=>n+' ');
+  else{const cut=m.lastIndexOf('/')+1,dir=m.slice(0,cut),d=path(dir||'.');c=isDir(d)&&can(d,4)?kids(d).filter(k=>base(k).startsWith(m.slice(cut))).map(k=>dir+base(k)+(isDir(k)?'/':' ')):[]}
+  if(!c.length)return;
+  let p=c[0];for(const x of c)while(!x.startsWith(p))p=p.slice(0,-1);
+  if(p.length>m.length)$('cmd').value=v.slice(0,v.length-m.length)+p;else if(c.length>1){print(c.join('  ')+'\n');scroll()}
+}
+$('cmd').addEventListener('keydown',e=>{if(e.key==='Tab'&&$('cmd').value){e.preventDefault();complete()}else if(e.key==='l'&&e.ctrlKey){e.preventDefault();$('out').textContent=''}});
+function history_(step){pos=Math.max(0,Math.min(S.hist.length,pos+step));$('cmd').value=S.hist[pos]||''}
+document.querySelectorAll('#keys button').forEach(b=>b.onclick=()=>{
+  if(editing)return;const k=b.dataset.k;
+  if(k==='tab')complete();else if(k==='up')history_(-1);else if(k==='down')history_(1);
+  else if(k==='run'){const v=$('cmd').value;$('cmd').value='';run(v)}else if(k==='clear')$('out').textContent='';
+  else $('cmd').value+=k;
+  $('cmd').focus();
+});
+
+pos=S.hist.length;tasks();$('ps').textContent=prompt();
+</script>
+</body>
+</html>
